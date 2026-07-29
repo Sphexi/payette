@@ -140,7 +140,9 @@ def _qpip_premium(insurable: Decimal, qpip_max: Decimal, rate: Decimal, ytd: Dec
     QPIP has no basic exemption — the premium applies from the first dollar.
     """
     premium = min(max(ZERO, qpip_max - ytd), rate * insurable)
-    rounded = round_tax(premium)
+    # round_tax comes from the untyped vendored engine (Any); it returns a cent-
+    # rounded Decimal, so annotate the receiver to keep the typed result.
+    rounded: Decimal = round_tax(premium)
     if premium > ZERO and rounded < _ONE_CENT:
         return _ONE_CENT
     return rounded
@@ -172,9 +174,12 @@ def _factor_k2q(
     if cra.qpp is None or cra.ei_qc is None or cra.qpip is None:
         raise QuebecEngineError("Factor K2Q requires the QPP, Quebec-EI, and QPIP tables")
     lowest_rate = cra.federal.brackets[0].rate
+    # calc_k2 and the CRA data fields come from the untyped vendored engine (Any);
+    # the arithmetic yields a Decimal, so annotate the result to keep the type.
     k2_qpp_ei = calc_k2(qpp_total, quebec_ei, P, cra.qpp, cra.ei_qc, lowest_rate, PM=PM)
     qpip_annual = min(Decimal(P) * qpip, cra.qpip.max_employee_premium)
-    return k2_qpp_ei + lowest_rate * qpip_annual
+    k2q: Decimal = k2_qpp_ei + lowest_rate * qpip_annual
+    return k2q
 
 
 def calculate_quebec(

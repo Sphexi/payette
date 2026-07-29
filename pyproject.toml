@@ -37,13 +37,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Dev/CI tools are pinned so CI installs exactly what changes are validated against
+# locally — an unpinned linter picking up a newly-added rule (e.g. ruff RUF068) must
+# not silently break CI. Dependabot proposes bumps, which are reviewed deliberately.
 dev = [
-    "pytest",
-    "pytest-qt",
-    "ruff",
-    "mypy",
-    "pyinstaller",
-    "xmlschema",
+    "pytest==9.1.1",
+    "pytest-qt==4.5.0",
+    "ruff==0.16.0",
+    "mypy==2.3.0",
+    "pyinstaller==6.21.0",
+    "xmlschema==4.3.2",
 ]
 
 [project.urls]
@@ -110,6 +113,12 @@ warn_unused_ignores = true
 show_error_codes = true
 # Strict type checking is enforced on the first-party package.
 files = ["src/payette"]
+# Exclude the vendored (untyped, upstream AGPL) engine from checking so its imports
+# resolve as untyped ``Any`` the same way whether payette is analysed from source or
+# from an editable install. CI's fresh editable install otherwise treats the vendored
+# package as an installed, stub-less dependency and errors on [import-untyped]; this
+# keeps local and CI mypy results identical.
+exclude = ['src/payette/engine/vendor/']
 
 [[tool.mypy.overrides]]
 # openpyxl ships no type information usable under strict mode; treat its imports
@@ -145,6 +154,7 @@ disallow_untyped_decorators = false
 # enforced. Skip strict checking of the vendored modules themselves.
 module = ["payette.engine.vendor.*"]
 ignore_errors = true
+ignore_missing_imports = true
 follow_imports = "skip"
 
 [tool.pytest.ini_options]
