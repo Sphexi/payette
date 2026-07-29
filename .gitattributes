@@ -4,8 +4,11 @@
 # files out as CRLF and the frozen-serialization tests would fail.
 * text=auto eol=lf
 
-# Genuinely binary artifacts — never line-ending-convert. (The Ed25519-signed
-# tax-config JSON stays LF like all text; its signature is verified over a
-# canonical form, so line endings don't affect it.)
+# Byte-exact artifacts — never line-ending-convert. The hosted tax-config JSON is
+# Ed25519-signed over its EXACT bytes (verify_detached reads raw bytes), so git
+# must store and check it out byte-for-byte identical to what was signed; any
+# eol conversion breaks the signature pairing (locally, on CI, and for the app's
+# fetch-from-repo verification of the raw.githubusercontent bytes).
 *.ico binary
 *.sig binary
+configs/**/tax_config.json -text
