@@ -1,0 +1,160 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "payette"
+version = "1.0.0"
+description = "Single-tenant Canadian payroll desktop application for one employer entity."
+requires-python = ">=3.12"
+authors = [{ name = "Sphexi" }]
+readme = "README.md"
+# AGPL-3.0-or-later: Payette links the vendored T4127-Engine (AGPL-3.0-or-later,
+# © 2026 Adam Sterling — see src/payette/engine/vendor/PROVENANCE.md), so the whole
+# combined work is distributed under the AGPL. Full text in the root LICENSE.
+license = { file = "LICENSE" }
+classifiers = [
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+    "Environment :: Win32 (MS Windows)",
+    "Operating System :: Microsoft :: Windows",
+    "Intended Audience :: End Users/Desktop",
+    "Natural Language :: English",
+    "Topic :: Office/Business :: Financial :: Accounting",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3 :: Only",
+]
+
+dependencies = [
+    "PySide6",
+    "argon2-cffi",
+    "cryptography",
+    "httpx",
+    "openpyxl",
+    "pydantic>=2",
+    "pypdf",
+    "reportlab",
+    "structlog",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-qt",
+    "ruff",
+    "mypy",
+    "pyinstaller",
+    "xmlschema",
+]
+
+[project.urls]
+Homepage = "https://github.com/Sphexi/payette"
+Repository = "https://github.com/Sphexi/payette"
+Issues = "https://github.com/Sphexi/payette/issues"
+
+[project.gui-scripts]
+# Windowed entry point (no console) for the packaged application.
+payette = "payette.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/payette"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+# The vendored third-party engine (AGPL, kept as an unmodified copy for clean
+# re-vendoring — see src/payette/engine/vendor/PROVENANCE.md) is not linted or
+# formatted by Payette's rules; it is reachable only through engine/interface.py.
+extend-exclude = ["src/payette/engine/vendor"]
+
+[tool.ruff.lint]
+# A pragmatic-but-strict default set. Expand per-session as the codebase grows.
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The Quebec engine core mirrors the CRA T4127 / Revenu Québec TP-1015.F-V formula
+# notation (P = pay periods, PM = pensionable months) so the code reviews directly
+# against the published formulas, exactly as the vendored engine does. Allow those
+# single-letter/upper-case formula argument names here only.
+"src/payette/engine/quebec/calculator.py" = ["N803"]
+# The field-help module (Session 19) is a pure content file: one plain-language
+# tooltip string per input field. The strings are deliberately kept on a single
+# line each so they read as they will render; wrapping them for line length would
+# hurt maintainability without benefit. Allow long lines here only.
+"src/payette/ui/help_text.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["payette"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+show_error_codes = true
+# Strict type checking is enforced on the first-party package.
+files = ["src/payette"]
+
+[[tool.mypy.overrides]]
+# openpyxl ships no type information usable under strict mode; treat its imports
+# as untyped rather than erroring. It is used only by the QuickBooks .xlsx parser
+# (imports/quickbooks.py), which wraps its values in our own typed models.
+module = ["openpyxl.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# reportlab ships no type information usable under strict mode; treat its imports
+# as untyped rather than erroring. It is used only by the PDF renderers in
+# output/ (paystub.py, cheque.py), which wrap its calls behind our own typed
+# functions and validated domain models.
+module = ["reportlab.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# PySide6 ships partial inline stubs; some Qt symbols resolve as untyped. Relax
+# the strict "untyped call/decorator" checks for the toolkit itself only, so the
+# GUI layer can use Qt idioms (signals/slots) without spurious errors. Our own
+# code remains fully strict-typed.
+module = ["PySide6.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_untyped_decorators = false
+
+[[tool.mypy.overrides]]
+# The vendored third-party engine (AGPL) is kept as an unmodified upstream copy
+# (see src/payette/engine/vendor/PROVENANCE.md); it is not authored to Payette's
+# strict-typing bar. Its public surface is exercised only through the fully
+# strict-typed boundary in engine/interface.py, which is where type safety is
+# enforced. Skip strict checking of the vendored modules themselves.
+module = ["payette.engine.vendor.*"]
+ignore_errors = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Deselect network tests by default so the standard `pytest` run is fully offline
+# and deterministic (CI, pre-commit). The penny-for-penny engine cross-check
+# against real CRA data is marked `network` and run on demand with
+# `pytest -m network` (it downloads the 2026-01 edition CSVs; Crown-copyright
+# data is never committed). See docs/engine-validation-session-02.md.
+addopts = "-ra -m 'not network'"
+markers = [
+    "network: test requires internet access (live canada.ca CRA data or CRA PDOC); deselected by default",
+]

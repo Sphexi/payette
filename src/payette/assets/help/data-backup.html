@@ -1,0 +1,38 @@
+<h1>Where your data lives &amp; backing up the vault</h1>
+
+<p>Payette stores your data in a few different places on your PC, with different sensitivity and
+different backup needs.</p>
+
+<h2>The vault (your actual payroll data)</h2>
+<p>All employer, employee, pay run, remittance, and year-end data lives inside the encrypted
+vault file, <code>payette.pdb</code>, kept <b>beside <code>payette.exe</code></b>. This is the
+only file that matters for backup purposes &mdash; it is portable, meaning you can copy it to
+another machine or a cloud-synced folder, and open it there with the same master password.</p>
+
+<h2>%APPDATA%\Payette</h2>
+<p>Non-sensitive application state lives here: downloaded CRA rate data (by edition), log files,
+and app settings that are not part of your payroll data. You do not need to back this up &mdash;
+CRA data can be re-downloaded (see <a href="troubleshooting.html">Troubleshooting</a>), and
+settings can be re-entered.</p>
+
+<h2>%LOCALAPPDATA%\Payette</h2>
+<p>While the vault is unlocked, a temporary decrypted working copy is kept here so the app can
+read and write to it. This copy is securely erased when you close or lock the vault, or exit the
+app. Nothing here needs backing up &mdash; it only exists while the vault is open.</p>
+
+<h2>How to back up</h2>
+<p>Regularly copy <code>payette.pdb</code> to a second location &mdash; an external drive, a
+network share, or a cloud-synced folder &mdash; while the app is closed (or the vault is locked)
+to avoid copying a file mid-write. Because the file is encrypted, it is safe to store in a cloud
+folder; the contents are unreadable without your master password.</p>
+
+<h2>Master password recovery</h2>
+<p><b>There is no way to recover a lost master password.</b> If you forget it, the vault and
+everything inside it are permanently inaccessible. Keep your password somewhere safe and
+separate from the vault file itself.</p>
+
+<h2>See also</h2>
+<ul>
+<li><a href="getting-started.html">Getting started: first run &amp; the vault</a></li>
+<li><a href="troubleshooting.html">Troubleshooting &amp; getting the CRA data</a></li>
+</ul>

@@ -1,0 +1,41 @@
+<h1>Troubleshooting &amp; getting the CRA data</h1>
+
+<p>This page covers the CRA rate data Payette needs to calculate deductions, and a few common
+issues.</p>
+
+<h2>Downloading a CRA edition</h2>
+<p>Payette calculates deductions using official CRA rate tables and formulas, published in
+"editions" effective from specific dates (usually January and July each year). Payette does not
+bundle this data &mdash; it is Crown copyright &mdash; so you must download it yourself from
+<b>Tools &rarr; Download CRA edition</b>. This requires an internet connection only for the
+download itself; nothing else in the app needs one.</p>
+
+<p>Each pay run uses whichever edition is effective for its pay date, and records which edition
+it used, so old runs always reproduce the same result even after newer editions are downloaded.</p>
+
+<h2>"No CRA edition found for this pay date"</h2>
+<p>This means you have not yet downloaded an edition that covers the pay date you selected. Go to
+<b>Tools &rarr; Download CRA edition</b> and download the edition effective for that date.</p>
+
+<h2>"Vault is locked" / can't access data</h2>
+<p>You need to unlock the vault first with <b>File &rarr; Open</b> and your master password. See
+<a href="getting-started.html">Getting started</a>.</p>
+
+<h2>Where to find logs</h2>
+<p>Payette writes a rotating log file under <code>%APPDATA%\Payette\logs</code>. Sensitive fields
+like SIN, date of birth, and banking details are never written to the log. If something goes
+wrong, check the most recent log file for details before reporting an issue.</p>
+
+<h2>Still stuck?</h2>
+<p>Check the CRA's payroll pages for current rules and rates, or Revenu Québec's site for Quebec
+source deductions:</p>
+<ul>
+<li><a href="https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll.html">CRA &mdash; Payroll (T4127, PDOC, T4 filing)</a></li>
+<li><a href="https://www.revenuquebec.ca/en/businesses/source-deductions-and-employer-contributions/">Revenu Québec &mdash; Source deductions &amp; employer contributions</a></li>
+</ul>
+
+<h2>See also</h2>
+<ul>
+<li><a href="pay-run.html">Running a pay run &amp; year-to-date tracking</a></li>
+<li><a href="data-backup.html">Where your data lives &amp; backing up the vault</a></li>
+</ul>

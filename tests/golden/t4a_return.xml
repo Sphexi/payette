@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Submission xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <T619>
+    <TransmitterAccountNumber>
+      <bn15>123456789RP0001</bn15>
+    </TransmitterAccountNumber>
+    <sbmt_ref_id>T4A2025</sbmt_ref_id>
+    <summ_cnt>1</summ_cnt>
+    <lang_cd>E</lang_cd>
+    <TransmitterName>
+      <l1_nm>Acme Widgets Inc</l1_nm>
+    </TransmitterName>
+    <TransmitterCountryCode>CAN</TransmitterCountryCode>
+    <CNTC>
+      <cntc_nm>Jane Manager</cntc_nm>
+      <cntc_area_cd>613</cntc_area_cd>
+      <cntc_phn_nbr>555-1234</cntc_phn_nbr>
+      <cntc_email_area>payroll@acme.example</cntc_email_area>
+    </CNTC>
+  </T619>
+  <Return>
+    <T4A>
+      <T4ASlip>
+        <RCPNT_NM>
+          <snm>Lee</snm>
+          <gvn_nm>Sam</gvn_nm>
+        </RCPNT_NM>
+        <sin>046454286</sin>
+        <rcpnt_bn>000000000RP0000</rcpnt_bn>
+        <RCPNT_ADDR>
+          <addr_l1_txt>2 Pine St</addr_l1_txt>
+          <cty_nm>Ottawa</cty_nm>
+          <prov_cd>ON</prov_cd>
+          <cntry_cd>CAN</cntry_cd>
+          <pstl_cd>K1A0A6</pstl_cd>
+        </RCPNT_ADDR>
+        <rcpnt_nbr>A100</rcpnt_nbr>
+        <bn>123456789RP0001</bn>
+        <rpt_tcd>O</rpt_tcd>
+        <T4A_AMT>
+          <itx_ddct_amt>500.00</itx_ddct_amt>
+          <fee_or_oth_srvc_amt>5000.00</fee_or_oth_srvc_amt>
+        </T4A_AMT>
+      </T4ASlip>
+      <T4ASlip>
+        <sin>000000000</sin>
+        <rcpnt_bn>987654321RC0001</rcpnt_bn>
+        <RCPNT_CORP_NM>
+          <l1_nm>Consulting Co</l1_nm>
+        </RCPNT_CORP_NM>
+        <bn>123456789RP0001</bn>
+        <rpt_tcd>O</rpt_tcd>
+        <T4A_AMT>
+          <fee_or_oth_srvc_amt>12000.00</fee_or_oth_srvc_amt>
+        </T4A_AMT>
+      </T4ASlip>
+      <T4ASummary>
+        <bn>123456789RP0001</bn>
+        <PAYR_NM>
+          <l1_nm>Acme Widgets Inc</l1_nm>
+        </PAYR_NM>
+        <CNTC>
+          <cntc_nm>Jane Manager</cntc_nm>
+          <cntc_area_cd>613</cntc_area_cd>
+          <cntc_phn_nbr>555-1234</cntc_phn_nbr>
+        </CNTC>
+        <tx_yr>2025</tx_yr>
+        <slp_cnt>2</slp_cnt>
+        <rpt_tcd>O</rpt_tcd>
+        <T4A_TAMT>
+          <tot_itx_dedn_amt>500.00</tot_itx_dedn_amt>
+          <rpt_tot_fee_srvc_amt>17000.00</rpt_tot_fee_srvc_amt>
+        </T4A_TAMT>
+      </T4ASummary>
+    </T4A>
+  </Return>
+</Submission>

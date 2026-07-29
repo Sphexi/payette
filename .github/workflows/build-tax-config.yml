@@ -1,0 +1,119 @@
+name: build-tax-config
+
+# Producer pipeline for the downloadable annual tax-config (Session 33, 25-E).
+#
+# Builds a per-edition consolidated `tax_config.json` from the CRA CSVs (+ the
+# cited PDF-transcribed residue), gates it on completeness, signs it with the
+# project Ed25519 key, and either uploads it as a workflow artifact (default) or
+# commits it to `configs/<label>/` in the repo.
+#
+# ── Crown copyright (READ BEFORE ENABLING PUBLISH) ─────────────────────────────
+# Committing the built config PUBLISHES parsed CRA/RQ figures from this repo — a
+# change from the current gitignored-CSV posture. That redistribution is gated on
+# Ben's explicit sign-off (docs/annual-tax-config-scope.md §10). Until then run
+# this workflow with `commit=false` (the default): it builds + signs and uploads
+# an artifact for inspection, but writes nothing to the repo. The scheduled
+# "watch canada.ca" trigger is intentionally left commented-out below for the same
+# reason — turn it on only after the sign-off.
+#
+# ── Signing key ────────────────────────────────────────────────────────────────
+# The Ed25519 PRIVATE key lives ONLY in the `TAX_CONFIG_SIGNING_KEY` repository
+# secret (PEM text). The matching PUBLIC key is committed at
+# src/payette/assets/keys/tax_config_signing_key.pub and bundled in payette.exe,
+# where the app verifies every fetched config before trusting it (25-D).
+
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: "Edition label, e.g. 2026-01 or 2026-07"
+        required: true
+      effective_start:
+        description: "ISO date the edition takes effect, e.g. 2026-01-01"
+        required: true
+      half:
+        description: "CRA edition half (canada.ca base path segment)"
+        required: true
+        default: "jan"
+        type: choice
+        options: ["jan", "jul"]
+      year:
+        description: "Two-digit year in CRA filenames, e.g. 26"
+        required: true
+        default: "26"
+      source_edition:
+        description: "Human-readable source citation (optional)"
+        required: false
+        default: ""
+      commit:
+        description: "Publish: commit configs/<label>/ to the repo (needs Crown-copyright sign-off)"
+        required: true
+        default: false
+        type: boolean
+
+  # Future "watch" mode (25-E, scheduled) — DISABLED until Crown-copyright sign-off.
+  # Poll-by-hash the 21 CRA CSV URLs and auto-rebuild on change (auto-detection
+  # lives in CI, never in the desktop app). Re-enable and add the change-detection
+  # step only after publishing figures is approved.
+  # schedule:
+  #   - cron: "0 6 * * 1"   # weekly, Monday 06:00 UTC
+
+permissions:
+  contents: write   # only exercised by the commit step, which is gated on inputs.commit
+
+jobs:
+  build:
+    name: Build & sign tax-config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package
+        run: pip install -e ".[dev]"
+
+      - name: Build, gate, and sign the config
+        env:
+          TAX_CONFIG_SIGNING_KEY: ${{ secrets.TAX_CONFIG_SIGNING_KEY }}
+        run: |
+          python -m tools.tax_config_build.build_config build \
+            --label "${{ inputs.label }}" \
+            --effective-start "${{ inputs.effective_start }}" \
+            --download --half "${{ inputs.half }}" --year "${{ inputs.year }}" \
+            --out-dir "configs/${{ inputs.label }}" \
+            --source-edition "${{ inputs.source_edition }}" \
+            --sign
+
+      - name: Verify the signature (defence in depth)
+        run: |
+          python -m tools.tax_config_build.build_config verify \
+            --config "configs/${{ inputs.label }}/tax_config.json"
+
+      # NOTE: the penny-for-penny PDOC (federal/provincial) and WebRAS (Quebec)
+      # worked-example battery is the trust anchor for the numeric values, but it
+      # needs a browser + live CRA/RQ sites, so it is a manual/dev gate
+      # (tools/pdoc_validate, tools/webras_validate) run before enabling publish —
+      # not part of this headless Action.
+
+      - name: Upload artifact (when not publishing)
+        if: ${{ !inputs.commit }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tax-config-${{ inputs.label }}
+          path: configs/${{ inputs.label }}/
+          retention-days: 30
+
+      - name: Commit to configs/ (publish — Crown-copyright sign-off required)
+        if: ${{ inputs.commit }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "configs/${{ inputs.label }}/tax_config.json" \
+                  "configs/${{ inputs.label }}/tax_config.json.sig"
+          git commit -m "tax-config: publish edition ${{ inputs.label }} (signed)"
+          git push

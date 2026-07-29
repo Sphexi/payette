@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ROEHEADER FileVersion="2.0" SoftwareVendor="Payette" ProductName="Payette" ProductVersion="1.0">
+  <ROE>
+    <B3>PR-001</B3>
+    <B5>123456789RP0001</B5>
+    <B6>B</B6>
+    <B8>046454286</B8>
+    <B9>
+      <FirstName>Jane</FirstName>
+      <MiddleName>Q</MiddleName>
+      <LastName>Doe</LastName>
+      <Address>5 Oak Ave, Toronto, ON</Address>
+    </B9>
+    <B10>2024-01-08</B10>
+    <B11>2025-06-26</B11>
+    <B12>2025-06-26</B12>
+    <B13>Widget Assembler</B13>
+    <B15A>225.00</B15A>
+    <B15B>6100.00</B15B>
+    <B15C>
+      <PP>
+        <PPNumber>1</PPNumber>
+        <Amount>2100.00</Amount>
+      </PP>
+      <PP>
+        <PPNumber>2</PPNumber>
+        <Amount>2000.00</Amount>
+      </PP>
+      <PP>
+        <PPNumber>3</PPNumber>
+        <Amount>2000.00</Amount>
+      </PP>
+    </B15C>
+    <B16>A00</B16>
+    <B17A>1500.00</B17A>
+    <B20>E</B20>
+    <B21>416-555-0000</B21>
+    <B22>Pat Manager</B22>
+  </ROE>
+</ROEHEADER>

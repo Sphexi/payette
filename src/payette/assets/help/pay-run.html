@@ -1,0 +1,37 @@
+<h1>Running a pay run &amp; year-to-date tracking</h1>
+
+<p>A pay run processes pay for one or more employees for a specific pay date and pay period.
+Start one from the <b>Payroll</b> menu.</p>
+
+<h2>1. Pick the pay date and period</h2>
+<p>The New Pay Run dialog pre-fills the pay date and period start/end based on your Pay Schedule
+setting (see <a href="settings.html">App settings</a>), but you can always change them.</p>
+
+<h2>2. Enter amounts</h2>
+<p>For each employee included in the run, enter the pay amounts for the period (for example
+salary, hourly earnings, bonuses, or other taxable amounts). This is a <b>native</b> entry: it
+will be calculated and produce a paystub, unlike an imported historical entry.</p>
+
+<h2>3. Calculation</h2>
+<p>Payette calculates federal and provincial (or Quebec) income tax, CPP/CPP2 (or QPP/QPP2),
+EI (or Quebec's parental insurance plan, QPIP), and any other configured deductions, using the
+CRA T4127 formulas from the CRA data edition currently pinned for that pay date. Each run
+records which edition it used, so re-opening an old run always reproduces the same result.</p>
+
+<h2>Year-to-date (YTD) tracking</h2>
+<p>Every run updates each employee's running year-to-date totals for earnings, deductions, and
+employer contributions. CPP, CPP2, and EI automatically stop being withheld once an employee
+reaches the annual maximum for the year, based on their YTD figures.</p>
+
+<h2>4. Finalizing and the payment prompt</h2>
+<p>Once you confirm the run, Payette finalizes the calculated amounts and stores them. Depending
+on your payment defaults, it then offers to generate a paystub, a cheque register, and/or an EFT
+file for the run &mdash; see <a href="paystubs-payments.html">Paystubs, cheques &amp; EFT files</a>.
+Nothing is paid automatically; these are files you print or submit yourself.</p>
+
+<h2>See also</h2>
+<ul>
+<li><a href="imports.html">Importing historical entries</a></li>
+<li><a href="remittances.html">Remittances</a></li>
+<li><a href="troubleshooting.html">Troubleshooting &amp; getting the CRA data</a></li>
+</ul>

@@ -1,0 +1,43 @@
+<h1>Setting up the employer &amp; employees</h1>
+
+<p>Before running payroll, set up your employer profile and add your employees. Both are under
+the <b>Manage</b> menu.</p>
+
+<h2>Employer profile</h2>
+<p>Payette supports one employer entity. The employer profile includes:</p>
+<ul>
+<li><b>Legal name and address</b> &mdash; used on paystubs, remittance records, and T4 filings.</li>
+<li><b>Business Number (BN) and payroll (RP) account</b> &mdash; your CRA payroll program account
+number, required for remittances and T4 filing.</li>
+<li><b>Remitter type</b> &mdash; how often you must send source deductions to the CRA (for
+example regular, quarterly, or accelerated). This drives the remittance schedule &mdash; see
+<a href="remittances.html">Remittances</a>.</li>
+<li><b>EFT originator details</b> &mdash; your bank information used when generating a CPA-005
+payment file, if you choose to pay employees by direct deposit.</li>
+<li>For employers that also operate in Quebec: Quebec-specific identifiers used on RL-1 filings.</li>
+</ul>
+
+<h2>Adding an employee</h2>
+<p>Use <b>Manage &rarr; Employees</b> to add or edit a profile. Key fields:</p>
+<ul>
+<li><b>SIN (Social Insurance Number)</b> and <b>date of birth</b> &mdash; required for CRA
+calculations and T4/ROE filing. These are sensitive; Payette never logs them.</li>
+<li><b>Province of employment</b> &mdash; determines which provincial tax table and rules apply.
+Quebec is supported alongside the other provinces and territories.</li>
+<li><b>Pay frequency</b> &mdash; how often this employee is paid (weekly, bi-weekly, semi-monthly,
+monthly). This affects the number of pay periods used in tax calculations.</li>
+<li><b>Claim code / TD1 amounts</b> &mdash; the federal and provincial personal tax credit amounts
+from the employee's TD1 form (and TP-1015.3 for Quebec). These reduce the tax withheld.</li>
+<li><b>RPP vs. group RRSP</b> &mdash; whether pension-style deductions are a Registered Pension
+Plan (reduces pensionable income) or a group RRSP (does not), which affects T4 box treatment.</li>
+<li><b>Exempt flags</b> &mdash; whether the employee is exempt from CPP, EI, or QPIP (for example,
+under specific employment types). Only set these when you know they apply.</li>
+</ul>
+
+<p>Hover over any field in these forms for a short explanation.</p>
+
+<h2>See also</h2>
+<ul>
+<li><a href="settings.html">App settings &amp; payment defaults</a></li>
+<li><a href="pay-run.html">Running a pay run &amp; year-to-date tracking</a></li>
+</ul>

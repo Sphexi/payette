@@ -1,0 +1,42 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Tooling caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Project data (runtime state — never committed)
+data/
+cra_data/
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets
+.env
+
+# Ed25519 tax-config signing PRIVATE keys — never committed; they live only in the
+# build-tax-config GitHub Action's TAX_CONFIG_SIGNING_KEY secret. The matching
+# PUBLIC key (src/payette/assets/keys/*.pub) IS committed and bundled in the exe.
+*.pem
+tax_config_signing_key*.key
+
+# ── Development & reference docs — local only, never in the public repo ─────────
+# The entire docs/ tree stays on the developer's machine: working/planning notes
+# plus local-only reference material that must not be redistributed — real
+# QuickBooks payroll exports (PII), bank EFT/CPA-005 specs, and Crown-copyright
+# CRA / Revenu Québec schemas (.xsd) and fillable forms (.pdf). Public-facing docs
+# live in /documentation instead.
+/docs/
+
+# Project instructions for Claude Code — kept local, not published.
+/CLAUDE.md
+
+# Filled official forms / sample-output PDFs (facsimile review artifacts).
+/sample-output/

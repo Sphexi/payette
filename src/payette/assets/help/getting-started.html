@@ -1,0 +1,32 @@
+<h1>Getting started: first run &amp; the vault</h1>
+
+<p>Payette keeps all of your payroll data in a single encrypted file called the <b>vault</b>
+(<code>payette.pdb</code>), stored next to <code>payette.exe</code>. The app itself launches
+<b>locked</b> every time &mdash; there is no automatic access to your data until you unlock it
+with your master password.</p>
+
+<h2>Creating a vault</h2>
+<p>The first time you run Payette, there is no vault yet. Use <b>File &rarr; Open</b> to create
+one: choose a location (next to the exe is recommended), and set a <b>master password</b>. This
+password encrypts the database at rest. Payette does not store this password anywhere &mdash;
+only you know it.</p>
+
+<h2>Unlocking on later runs</h2>
+<p>On subsequent launches, Payette offers to reopen the last vault you used. Enter your master
+password to unlock it. While unlocked, a temporary decrypted working copy is kept privately on
+your PC; it is securely erased when you lock or close the vault.</p>
+
+<h2>Locking and closing</h2>
+<p>Use <b>File &rarr; Close</b> to re-lock the vault without exiting the app. Exiting Payette
+always locks the vault first, even if you forget.</p>
+
+<h2>Why the master password matters</h2>
+<p><b>There is no password recovery.</b> If you forget your master password, the data inside the
+vault cannot be decrypted by Payette or anyone else. Write it down somewhere safe, and see
+<a href="data-backup.html">Where your data lives &amp; backing up the vault</a> for backup advice.</p>
+
+<h2>See also</h2>
+<ul>
+<li><a href="data-backup.html">Where your data lives &amp; backing up the vault</a></li>
+<li><a href="employer-employees.html">Setting up the employer &amp; employees</a></li>
+</ul>

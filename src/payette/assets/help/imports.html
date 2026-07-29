@@ -1,0 +1,35 @@
+<h1>Importing historical entries</h1>
+
+<p>If you switched to Payette partway through the year, you need this year's earlier pay periods
+on record so your year-to-date totals and T4 slips are complete &mdash; without re-entering and
+recalculating every past pay run. The <b>Imports</b> menu lets you bring in those historical
+figures as <b>imported</b> entries.</p>
+
+<h2>Ways to import</h2>
+<ul>
+<li><b>Generic CSV template</b> &mdash; a plain CSV layout you can fill in by hand or export from
+another system.</li>
+<li><b>QuickBooks export</b> &mdash; a parser for QuickBooks payroll export files.</li>
+<li><b>Manual entry</b> &mdash; type figures directly into a form for a single employee and
+period, useful for one-off corrections or small numbers of records.</li>
+</ul>
+
+<h2>Transcribed, not recalculated</h2>
+<p>Imported entries store the figures exactly as provided. Payette does <b>not</b> run its
+calculation engine on them, and it does not generate a paystub or payment file for an imported
+entry &mdash; they represent pay that was already issued elsewhere.</p>
+
+<h2>What imported entries feed</h2>
+<p>Imported entries count toward each employee's year-to-date totals and toward year-end T4 (and
+Quebec RL-1) figures, exactly as if they were native runs.</p>
+
+<h2>Remittances</h2>
+<p>By default, imported entries are treated as <b>already remitted</b> &mdash; they are excluded
+from the remittance tracker, since the source deductions for that pay were presumably already
+sent to the CRA (or Revenu Québec) by whatever system you used at the time.</p>
+
+<h2>See also</h2>
+<ul>
+<li><a href="pay-run.html">Running a pay run &amp; year-to-date tracking</a></li>
+<li><a href="year-end.html">Year-end: T4 slips, Summary &amp; filing XML</a></li>
+</ul>

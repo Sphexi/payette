@@ -1,0 +1,43 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<RL1Submission>
+  <RL1Slip>
+    <rl1_slip_type_cd>R</rl1_slip_type_cd>
+    <RL1_EMPE_NM>
+      <snm>Tremblay</snm>
+      <gvn_nm>Marie</gvn_nm>
+    </RL1_EMPE_NM>
+    <RL1_EMPE_ADDR>
+      <addr_l1_txt>9 Rue Principale</addr_l1_txt>
+      <cty_nm>Montréal</cty_nm>
+      <prov_cd>QC</prov_cd>
+      <pstl_cd>H2X1Y4</pstl_cd>
+    </RL1_EMPE_ADDR>
+    <rl1_sin>046454286</rl1_sin>
+    <RL1_AMT>
+      <rl1_box_a>50000.00</rl1_box_a>
+      <rl1_box_ba>3000.00</rl1_box_ba>
+      <rl1_box_bb>150.00</rl1_box_bb>
+      <rl1_box_c>800.00</rl1_box_c>
+      <rl1_box_d>500.00</rl1_box_d>
+      <rl1_box_e>4000.00</rl1_box_e>
+      <rl1_box_f>250.00</rl1_box_f>
+      <rl1_box_g>50000.00</rl1_box_g>
+      <rl1_box_h>220.00</rl1_box_h>
+      <rl1_box_i>50000.00</rl1_box_i>
+      <rl1_box_n>100.00</rl1_box_n>
+    </RL1_AMT>
+  </RL1Slip>
+  <RL1Summary>
+    <rlz_tx_yr>2025</rlz_tx_yr>
+    <rlz_slp_cnt>1</rlz_slp_cnt>
+    <RLZ_TAMT>
+      <rlz_tot_qc_itx>4000.00</rlz_tot_qc_itx>
+      <rlz_tot_qpp_empe>3000.00</rlz_tot_qpp_empe>
+      <rlz_tot_qpp_empr>3000.00</rlz_tot_qpp_empr>
+      <rlz_tot_qpp2_empe>150.00</rlz_tot_qpp2_empe>
+      <rlz_tot_qpp2_empr>150.00</rlz_tot_qpp2_empr>
+      <rlz_tot_qpip_empe>220.00</rlz_tot_qpip_empe>
+      <rlz_tot_qpip_empr>310.00</rlz_tot_qpip_empr>
+    </RLZ_TAMT>
+  </RL1Summary>
+</RL1Submission>

@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - v*
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks (ruff, mypy, pytest)
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python-version: ["3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Create and activate venv
+        run: |
+          python -m venv .venv
+          .venv\Scripts\activate.bat
+        shell: cmd
+
+      - name: Install dependencies
+        run: |
+          .venv\Scripts\pip.exe install -e ".[dev]"
+        shell: cmd
+
+      - name: Run ruff check
+        run: |
+          .venv\Scripts\ruff.exe check
+        shell: cmd
+
+      - name: Run ruff format check
+        run: |
+          .venv\Scripts\ruff.exe format --check
+        shell: cmd
+
+      - name: Run mypy
+        run: |
+          .venv\Scripts\mypy.exe src/payette
+        shell: cmd
+
+      - name: Run pytest with GUI headless
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          .venv\Scripts\pytest.exe
+        shell: cmd
+
+  build:
+    name: Build & release payette.exe
+    runs-on: windows-latest
+    # Only run on tags matching v*
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: checks
+    permissions:
+      contents: write # create the GitHub Release and upload the executable
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.12
+          cache: pip
+
+      - name: Create and activate venv
+        run: |
+          python -m venv .venv
+          .venv\Scripts\activate.bat
+        shell: cmd
+
+      - name: Install dependencies
+        run: |
+          .venv\Scripts\pip.exe install -e ".[dev]"
+        shell: cmd
+
+      - name: Build with PyInstaller
+        run: |
+          .venv\Scripts\pyinstaller.exe payette.spec --distpath dist --workpath build
+        shell: cmd
+
+      - name: Compute SHA-256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist\payette.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  payette.exe" | Set-Content -Path dist\payette.exe.sha256 -Encoding ascii
+          Write-Host "SHA-256: $hash"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: payette-exe-${{ github.ref_name }}
+          path: |
+            dist/payette.exe
+            dist/payette.exe.sha256
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create ${{ github.ref_name }} `
+            dist/payette.exe dist/payette.exe.sha256 THIRD_PARTY_NOTICES.md `
+            --title "Payette ${{ github.ref_name }}" `
+            --notes "Unsigned Windows build of Payette ${{ github.ref_name }}. Verify the download against payette.exe.sha256 (SHA-256). Windows SmartScreen may warn on first run — see the README. Corresponding source for this build is this repository at tag ${{ github.ref_name }} (AGPL-3.0-or-later)."
