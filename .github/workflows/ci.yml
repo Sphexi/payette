@@ -38,7 +38,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          .venv\Scripts\pip.exe install -e ".[dev]"
+          .venv\Scripts\pip.exe install -e ".[dev]" -c constraints.txt
         shell: cmd
 
       - name: Run ruff check
@@ -89,7 +89,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          .venv\Scripts\pip.exe install -e ".[dev]"
+          .venv\Scripts\pip.exe install -e ".[dev]" -c constraints.txt
         shell: cmd
 
       - name: Build with PyInstaller

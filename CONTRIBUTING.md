@@ -28,8 +28,16 @@ Requires Python 3.12+ on Windows.
 
     python -m venv .venv
     .\.venv\Scripts\Activate.ps1
-    pip install -e ".[dev]"
+    pip install -e ".[dev]" -c constraints.txt
     python -m payette
+
+`constraints.txt` pins the full dependency closure to the exact versions CI runs,
+so local checks and CI cannot drift apart. To upgrade dependencies, refresh the
+lock deliberately and commit it with the change that needed it:
+
+    pip install -e ".[dev]" --upgrade
+    pip freeze --exclude-editable > constraints.txt
+    # re-run all checks before committing the refreshed lock
 
 ## Checks before opening a pull request
 
