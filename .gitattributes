@@ -1,2 +1,11 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Normalise text files to LF in the repo AND on checkout for every platform, so
+# byte-exact golden fixtures (tests/golden/*.xml) match the LF output the XML
+# serializers produce. Windows CI (core.autocrlf=true) would otherwise check text
+# files out as CRLF and the frozen-serialization tests would fail.
+* text=auto eol=lf
+
+# Genuinely binary artifacts — never line-ending-convert. (The Ed25519-signed
+# tax-config JSON stays LF like all text; its signature is verified over a
+# canonical form, so line endings don't affect it.)
+*.ico binary
+*.sig binary
