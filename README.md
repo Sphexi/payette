@@ -1,5 +1,12 @@
 # Payette
 
+![Version](https://img.shields.io/badge/version-1.0.0-blue?style=flat-square)
+![License](https://img.shields.io/badge/license-AGPL_v3-blue?style=flat-square)
+![Python](https://img.shields.io/badge/python-3.12+-blue?style=flat-square&logo=python&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&logo=windows&logoColor=white)
+![Tax year](https://img.shields.io/badge/tax_year-2026-orange?style=flat-square)
+![Lines of code](https://img.shields.io/badge/code-~45K_lines-informational?style=flat-square)
+
 **Free, open-source payroll for a small Canadian business — run entirely on your own Windows PC.**
 
 Payette is a desktop payroll application for a single employer with a handful of employees. It works
