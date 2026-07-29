@@ -11,9 +11,11 @@ dist/
 .ruff_cache/
 .pytest_cache/
 
-# Project data (runtime state — never committed)
-data/
-cra_data/
+# Project data (runtime state — never committed). Anchored to the repo root: an
+# unanchored "data/" also matched the vendored engine's payroll_calc/data/ package
+# and left it out of the repo (breaking the engine import on a fresh checkout).
+/data/
+/cra_data/
 *.db
 *.db-wal
 *.db-shm
