@@ -333,7 +333,6 @@ __all__ = [
     "YearEndServiceError",
     "YtdLineTotals",
     "YtdTotals",
-    "YtdTotals",
     "assemble_cheque_register",
     "assemble_eft",
     "assemble_paystubs",
