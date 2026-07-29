@@ -102,7 +102,7 @@ jobs:
 
       - name: Upload artifact (when not publishing)
         if: ${{ !inputs.commit }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tax-config-${{ inputs.label }}
           path: configs/${{ inputs.label }}/
