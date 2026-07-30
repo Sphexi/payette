@@ -54,7 +54,9 @@ from payette.services import (
     generate_cheque_register,
     generate_eft,
     generate_paystubs,
+    get_benefit_inputs,
     get_lines,
+    get_run,
     list_employees,
     load_app_settings,
     run_totals,
@@ -134,18 +136,33 @@ _PAY_PERIOD_CHOICES: tuple[tuple[int, str], ...] = (
 class PayRunDialog(QDialog):
     """Modal dialog to compute, review, and finalize a native pay run."""
 
-    def __init__(self, parent: QWidget | None = None, *, db_path: Path | str | None = None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        db_path: Path | str | None = None,
+        pay_run_id: int | None = None,
+    ) -> None:
         """Build the run form and employee table and load the initial roster.
 
         Args:
             parent: Optional parent widget.
             db_path: Optional database target for the service calls. Defaults to
                 the configured database.
+            pay_run_id: Optional existing **draft** run to reopen. When given, the
+                form is seeded from that run — its dates/frequency, the operator's
+                per-employee hours/bonus/benefits, and the stored results — with
+                Finalize enabled, so the draft can be reviewed, edited, or finalized
+                (the standard path a reopened finalized run lands on). ``None`` opens
+                a fresh run.
         """
         super().__init__(parent)
         self._db_path = db_path
         self._draft_run_id: int | None = None
         self._finalized_run_id: int | None = None
+        # An existing draft to reopen (resolved up front so the form can be seeded);
+        # None for a fresh run.
+        self._reopen_run = get_run(pay_run_id, db_path=db_path) if pay_run_id is not None else None
         # Taxable benefits entered per employee, keyed by employee id; folded into
         # that employee's LineInput on the next Compute Draft.
         self._benefits: dict[int, list[BenefitInput]] = {}
@@ -167,7 +184,8 @@ class PayRunDialog(QDialog):
         self.pay_period_combo = QComboBox()
         for value, label in _PAY_PERIOD_CHOICES:
             self.pay_period_combo.addItem(label, value)
-        self.pay_period_combo.setCurrentIndex(1)  # default bi-weekly (26)
+        # Set before the signal is connected below so this seeding fires no reload.
+        self.pay_period_combo.setCurrentIndex(self._initial_period_index())
         self.pay_period_combo.setToolTip(help_text.PAY_RUN["pay_period"])
         self.pay_period_combo.currentIndexChanged.connect(lambda _i: self._on_frequency_changed())
 
@@ -236,7 +254,75 @@ class PayRunDialog(QDialog):
         layout.addLayout(buttons)
 
         self._reload_roster()
-        self._apply_schedule_suggestion()
+        if self._reopen_run is not None:
+            self._load_existing_draft()
+        else:
+            self._apply_schedule_suggestion()
+
+    def _initial_period_index(self) -> int:
+        """Return the pay-frequency combo index to pre-select on open.
+
+        Reopening a draft matches that run's frequency. Otherwise, if exactly one
+        pay frequency is in use across the active roster, default to it (a
+        single-frequency shop never has to change the field); with a mix — or no
+        employees — fall back to bi-weekly.
+        """
+        if self._reopen_run is not None:
+            return self._period_index(self._reopen_run.pay_period)
+
+        roster = list_employees(db_path=self._db_path)
+        in_use = {e.pay_period for e in roster if e.status == "active"}
+        if len(in_use) == 1:
+            return self._period_index(next(iter(in_use)))
+        return self._period_index(26)  # bi-weekly
+
+    @staticmethod
+    def _period_index(pay_period: int) -> int:
+        """Return the combo index for a pay-period value (bi-weekly if unknown)."""
+        for index, (value, _label) in enumerate(_PAY_PERIOD_CHOICES):
+            if value == pay_period:
+                return index
+        return 1  # bi-weekly (26)
+
+    def _load_existing_draft(self) -> None:
+        """Seed the form from the reopened draft: dates, inputs, benefits, results.
+
+        Runs after the roster is loaded. Restores the stored dates and the
+        operator's per-employee hours/bonus/benefits so a recompute reproduces the
+        draft, fills the read-only result columns from the stored lines, and enables
+        Finalize. The frequency combo was already pre-set to the run's frequency.
+        """
+        run = self._reopen_run
+        assert run is not None and run.id is not None
+        self.setWindowTitle(f"Edit Pay Run — {run.pay_date.isoformat()}")
+        self._set_date_edit(self.pay_date_edit, run.pay_date)
+        self._set_date_edit(self.period_start_edit, run.period_start)
+        self._set_date_edit(self.period_end_edit, run.period_end)
+        self.schedule_hint.setText(
+            "Reopened draft — review and Finalize to lock it, or edit an input and "
+            "Compute Draft to recompute. Every field is editable."
+        )
+
+        lines = get_lines(run.id, db_path=self._db_path)
+        # Restore the operator's inputs so a recompute reproduces the draft.
+        self._benefits = get_benefit_inputs(run.id, db_path=self._db_path)
+        by_employee = {line.employee_id: line for line in lines}
+        for row in range(self._model.rowCount()):
+            id_item = self._model.item(row, _COL_NUMBER)
+            employee_id = id_item.data(_ID_ROLE)
+            line = by_employee.get(int(employee_id)) if employee_id is not None else None
+            if line is None:  # pragma: no cover - reopened roster and run are in sync
+                continue
+            is_hourly = self._model.item(row, _COL_TYPE).text() == "hourly"
+            if is_hourly and line.insurable_hours is not None:
+                self._model.item(row, _COL_HOURS).setText(f"{line.insurable_hours.normalize():f}")
+            self._model.item(row, _COL_BONUS).setText(f"{line.bonus:.2f}")
+            self._update_benefit_cell(row, int(employee_id))
+
+        self._populate_results(lines)
+        self._draft_run_id = run.id
+        self._update_summary(run.id)
+        self.finalize_button.setEnabled(True)
 
     @staticmethod
     def _make_date_edit() -> QDateEdit:

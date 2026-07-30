@@ -59,7 +59,12 @@ from payette.engine.interface import (
     quebec_employer_qpip,
 )
 from payette.logging import get_logger
-from payette.models.benefit import PAY_BENEFIT_FIELDS, PayBenefit
+from payette.models.benefit import (
+    PAY_BENEFIT_FIELDS,
+    BenefitInput,
+    BenefitType,
+    PayBenefit,
+)
 from payette.models.employee import Employee
 from payette.models.payrun import LineInput, PayLine, PayRun
 from payette.services.employee_service import EMPLOYEE_COLUMNS
@@ -118,6 +123,18 @@ class InconsistentLineError(PayRunServiceError):
 
 class ReversibleRunError(PayRunServiceError):
     """Raised when a reversing adjustment is requested for an ineligible run."""
+
+
+class ReopenBlockedError(PayRunServiceError):
+    """Raised when a finalized run cannot be safely unlocked back to a draft.
+
+    Reopening a finalized run is refused when downstream state was computed from
+    it and would silently desync — a *later* finalized run in the same tax year
+    (whose YTD/caps carried this run forward), generated T4 slips, or a remittance
+    period covering it that the operator has already marked remitted. The message
+    lists every blocking reason. Soft advisories (a payment file was produced) are
+    reported separately by :func:`check_reopen_finalized`, not raised here.
+    """
 
 
 # ── YTD ─────────────────────────────────────────────────────────────────────
@@ -1132,6 +1149,303 @@ def finalize_run(pay_run_id: int, *, db_path: Path | str | None = None) -> PayRu
     return finalized
 
 
+def delete_run(pay_run_id: int, *, db_path: Path | str | None = None) -> None:
+    """Delete a native **draft** pay run and its lines.
+
+    Discards a computed-but-unfinalized native draft (e.g. one abandoned
+    mid-review). The delete cascades to the run's ``pay_line`` rows — and their
+    ``pay_benefit`` and cheque/EFT-assignment rows — via the schema's
+    ``ON DELETE CASCADE`` foreign keys. Only drafts are removable: a finalized run
+    is immutable and feeds remittances/T4s, so correcting one goes through
+    :func:`reopen_finalized_run` (unlock to draft), never a direct delete. Imported
+    entries are managed by the imports service, not here.
+
+    Args:
+        pay_run_id: The native draft run to delete.
+        db_path: Optional database target. Defaults to the configured database.
+
+    Raises:
+        PayRunNotFoundError: If the run does not exist.
+        RunNotDraftError: If the run is finalized (only drafts are deletable).
+        PayRunServiceError: If the run is an imported entry (managed elsewhere).
+    """
+    with connect(db_path) as conn:
+        run = _get_run_conn(conn, pay_run_id)
+        if run is None:
+            raise PayRunNotFoundError(f"No pay run with id {pay_run_id}")
+        if run.origin != "native":
+            raise PayRunServiceError(
+                f"Pay run {pay_run_id} is an imported entry; manage it from Imports, "
+                "not the pay-run list"
+            )
+        if run.status != "draft":
+            raise RunNotDraftError(
+                f"Pay run {pay_run_id} is not a draft (status {run.status}); a finalized "
+                "run is immutable — reopen it to a draft first"
+            )
+
+        conn.execute("BEGIN")
+        try:
+            cursor = execute(
+                conn,
+                "DELETE FROM pay_run WHERE id = ? AND origin = 'native' AND status = 'draft'",
+                (pay_run_id,),
+            )
+            if cursor.rowcount == 0:  # pragma: no cover - concurrent change guard
+                raise RunNotDraftError(f"Pay run {pay_run_id} could not be deleted")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+    _logger.info("pay_run_deleted", pay_run_id=pay_run_id, pay_date=run.pay_date.isoformat())
+
+
+class ReopenCheck(BaseModel):
+    """The result of pre-checking whether a finalized run can be unlocked.
+
+    ``blocked`` lists the hard reasons reopening is refused (empty → the run can be
+    reopened); ``warnings`` lists soft advisories the operator should see but may
+    proceed past (e.g. a payment file was already produced). The model is frozen.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    blocked: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+    @property
+    def can_reopen(self) -> bool:
+        """Whether the run has no hard blocks (soft warnings do not prevent it)."""
+        return not self.blocked
+
+
+def _reopen_hard_blocks(conn: sqlite3.Connection, run: PayRun) -> list[str]:
+    """Collect every reason a finalized run must not be unlocked to a draft.
+
+    Each reason names downstream state computed from this run that a reopen would
+    silently desync: a later finalized run in the tax year (its YTD/caps carried
+    this one forward), generated T4 slips, or a covering remittance already marked
+    remitted (CRA, precise per-period; Revenu Québec, conservative per-year).
+    """
+    reasons: list[str] = []
+    year = run.pay_date.year
+
+    later = fetch_one(
+        conn,
+        "SELECT id FROM pay_run WHERE origin = 'native' AND status = 'finalized' "
+        "AND id != ? AND pay_date > ? AND pay_date <= ?",
+        (run.id, run.pay_date.isoformat(), f"{year}-12-31"),
+    )
+    if later is not None:
+        reasons.append(
+            f"A later finalized pay run exists in {year}; reopening this one would "
+            "leave the later run's year-to-date totals and caps stale. Reopen the "
+            "most recent run first."
+        )
+
+    if fetch_one(conn, "SELECT id FROM t4_slip WHERE tax_year = ?", (year,)) is not None:
+        reasons.append(
+            f"T4 slips have been generated for {year}; reopening a run would desync "
+            "them. Delete or regenerate the year-end slips first."
+        )
+
+    remittance_block = _remittance_remitted_block(conn, run)
+    if remittance_block is not None:
+        reasons.append(remittance_block)
+
+    return reasons
+
+
+def _remittance_remitted_block(conn: sqlite3.Connection, run: PayRun) -> str | None:
+    """Return a block reason if a remittance covering ``run`` is marked remitted.
+
+    The CRA source-deduction remittance is checked precisely — the run's pay date
+    is mapped to its remitter period and blocked only if *that* period is remitted.
+    The Revenu Québec remittance (Quebec employers only) is checked conservatively:
+    any remitted RQ period in the tax year blocks, since a QC run's deductions are
+    remitted to RQ and the period mapping is frequency-specific. ``None`` means no
+    remittance dependency stands in the way.
+    """
+    year = run.pay_date.year
+
+    rq_remitted = fetch_one(
+        conn,
+        "SELECT id FROM rq_remittance WHERE tax_year = ? AND status = 'remitted'",
+        (year,),
+    )
+    if rq_remitted is not None:
+        return (
+            "A Revenu Québec remittance has been marked remitted this year; reopening "
+            "a run could desync a filed RQ remittance. Clear the RQ remitted mark first."
+        )
+
+    remitted = fetch_all(
+        conn,
+        "SELECT period_label FROM remittance WHERE tax_year = ? AND status = 'remitted'",
+        (year,),
+    )
+    if not remitted:
+        return None
+    remitted_labels = {row["period_label"] for row in remitted}
+
+    # Local import: the remittance service depends on nothing here, but importing it
+    # at module load would couple two service modules; a function-level import keeps
+    # the boundary one-directional.
+    from payette.services.remittances import (
+        UnsupportedRemitterFrequencyError,
+        period_for_pay_date,
+        resolve_frequency,
+    )
+
+    employer = fetch_one(conn, "SELECT remitter_type FROM employer LIMIT 1")
+    remitter_type = employer["remitter_type"] if employer is not None else None
+    try:
+        frequency = resolve_frequency(remitter_type)
+        label = period_for_pay_date(run.pay_date, frequency).label
+    except UnsupportedRemitterFrequencyError:
+        return (
+            "A remittance has been marked remitted this year but the run's period "
+            "cannot be determined (no valid remitter frequency is set); reopening is "
+            "blocked to protect filed remittances."
+        )
+    if label in remitted_labels:
+        return (
+            f"The remittance for period {label}, which covers this run's pay date, has "
+            "been marked remitted; reopening would desync a filed remittance."
+        )
+    return None
+
+
+def _reopen_soft_warnings(conn: sqlite3.Connection, run: PayRun) -> list[str]:
+    """Collect soft advisories about reopening a finalized run (never blocking).
+
+    Artifacts already produced from the run — a cheque register / EFT file, or a
+    Record of Employment whose block-15 insurable figures were computed from this
+    run's lines — may have been submitted or handed out. The operator should be
+    reminded before reopening, but the stored figures remain correctable (and an
+    ROE can be amended), so these warn rather than block.
+    """
+    warnings: list[str] = []
+    if fetch_one(conn, "SELECT pay_run_id FROM cheque_assignment WHERE pay_run_id = ?", (run.id,)):
+        warnings.append(
+            "A cheque register was already produced for this run; any cheques handed "
+            "out will not match if you change the figures."
+        )
+    if fetch_one(conn, "SELECT pay_run_id FROM eft_assignment WHERE pay_run_id = ?", (run.id,)):
+        warnings.append(
+            "An EFT file was already produced for this run; if it was submitted to the "
+            "bank, the payment will not match a changed run."
+        )
+    # A Record of Employment reports insurable earnings/hours computed from the
+    # finalized lines up to its last-day-paid. A run on or before that date fed the
+    # ROE, so changing it desyncs a filed ROE (last_day_paid NULL → still in draft,
+    # warn conservatively).
+    roe_issued = fetch_one(
+        conn,
+        "SELECT r.id FROM roe r JOIN pay_line pl ON pl.employee_id = r.employee_id "
+        "WHERE pl.pay_run_id = ? AND (r.last_day_paid IS NULL OR r.last_day_paid >= ?) "
+        "LIMIT 1",
+        (run.id, run.pay_date.isoformat()),
+    )
+    if roe_issued is not None:
+        warnings.append(
+            "A Record of Employment covering an employee in this run has been created; "
+            "if it was submitted to Service Canada, its insurable hours/earnings will "
+            "not match a changed run — you may need to amend it."
+        )
+    return warnings
+
+
+def check_reopen_finalized(pay_run_id: int, *, db_path: Path | str | None = None) -> ReopenCheck:
+    """Pre-check whether a finalized native run can be unlocked back to a draft.
+
+    Returns the hard blocks (empty → reopen is allowed) and soft warnings without
+    mutating anything, so the UI can refuse with reasons, or confirm past warnings,
+    before calling :func:`reopen_finalized_run`.
+
+    Args:
+        pay_run_id: The finalized native run to check.
+        db_path: Optional database target. Defaults to the configured database.
+
+    Returns:
+        A :class:`ReopenCheck`.
+
+    Raises:
+        PayRunNotFoundError: If the run does not exist.
+        ReversibleRunError: If the run is not a finalized native run.
+    """
+    with connect(db_path) as conn:
+        run = _get_run_conn(conn, pay_run_id)
+        if run is None:
+            raise PayRunNotFoundError(f"No pay run with id {pay_run_id}")
+        if run.origin != "native" or run.status != "finalized":
+            raise ReversibleRunError(
+                f"Pay run {pay_run_id} is not a finalized native run; cannot reopen it"
+            )
+        return ReopenCheck(
+            blocked=tuple(_reopen_hard_blocks(conn, run)),
+            warnings=tuple(_reopen_soft_warnings(conn, run)),
+        )
+
+
+def reopen_finalized_run(pay_run_id: int, *, db_path: Path | str | None = None) -> PayRun:
+    """Unlock a finalized native run back to a **draft** (guarded).
+
+    The v1 correction path for "I need to redo a run I just finalized": rather than
+    editing an immutable finalized run, this reverts its status to ``draft`` so the
+    operator can edit/recompute and re-finalize it, or delete it. The hard guards of
+    :func:`check_reopen_finalized` are re-enforced here (so a direct call is as safe
+    as the UI path): a run is refused if a later finalized run exists in the tax
+    year, if T4 slips were generated, or if a covering remittance is marked
+    remitted. Soft warnings (a payment file was produced) do **not** block and are
+    the caller's to surface.
+
+    Args:
+        pay_run_id: The finalized native run to unlock.
+        db_path: Optional database target. Defaults to the configured database.
+
+    Returns:
+        The reopened :class:`PayRun` (now a draft).
+
+    Raises:
+        PayRunNotFoundError: If the run does not exist.
+        ReversibleRunError: If the run is not a finalized native run.
+        ReopenBlockedError: If a hard guard refuses the reopen.
+    """
+    with connect(db_path) as conn:
+        run = _get_run_conn(conn, pay_run_id)
+        if run is None:
+            raise PayRunNotFoundError(f"No pay run with id {pay_run_id}")
+        if run.origin != "native" or run.status != "finalized":
+            raise ReversibleRunError(
+                f"Pay run {pay_run_id} is not a finalized native run; cannot reopen it"
+            )
+        blocks = _reopen_hard_blocks(conn, run)
+        if blocks:
+            raise ReopenBlockedError(" ".join(blocks))
+
+        conn.execute("BEGIN")
+        try:
+            cursor = execute(
+                conn,
+                "UPDATE pay_run SET status = 'draft' WHERE id = ? AND status = 'finalized'",
+                (pay_run_id,),
+            )
+            if cursor.rowcount == 0:  # pragma: no cover - concurrent change guard
+                raise ReversibleRunError(f"Pay run {pay_run_id} could not be reopened")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+    _logger.info("pay_run_reopened", pay_run_id=pay_run_id, pay_date=run.pay_date.isoformat())
+    reopened = get_run(pay_run_id, db_path=db_path)
+    if reopened is None:  # pragma: no cover - internal invariant
+        raise PayRunServiceError("pay_run vanished immediately after reopen")
+    return reopened
+
+
 def create_reversing_adjustment(
     source_run_id: int,
     *,
@@ -1272,6 +1586,42 @@ def get_lines(pay_run_id: int, *, db_path: Path | str | None = None) -> list[Pay
     """Return the lines of ``pay_run_id`` (ordered by id)."""
     with connect(db_path) as conn:
         return _get_lines_conn(conn, pay_run_id)
+
+
+def get_benefit_inputs(
+    pay_run_id: int, *, db_path: Path | str | None = None
+) -> dict[int, list[BenefitInput]]:
+    """Return the operator-entered benefits of a run's lines, keyed by employee id.
+
+    Reconstructs each line's :class:`~payette.models.benefit.BenefitInput` list from
+    the persisted ``pay_benefit`` rows (type + amount — the operator's input; the
+    CRA treatment is re-derived on the next compute). Used to repopulate the pay-run
+    dialog when an existing draft is reopened, so a recompute reproduces the same
+    benefits instead of silently dropping them.
+
+    Args:
+        pay_run_id: The run whose line benefits to load.
+        db_path: Optional database target. Defaults to the configured database.
+
+    Returns:
+        A mapping of employee id to the benefits entered for that employee on this
+        run. Employees with no benefits are absent from the mapping.
+    """
+    with connect(db_path) as conn:
+        rows = fetch_all(
+            conn,
+            "SELECT l.employee_id AS employee_id, b.benefit_type AS benefit_type, "
+            "b.amount AS amount "
+            "FROM pay_benefit b JOIN pay_line l ON b.pay_line_id = l.id "
+            "WHERE l.pay_run_id = ? ORDER BY l.employee_id ASC, b.id ASC",
+            (pay_run_id,),
+        )
+    benefits: dict[int, list[BenefitInput]] = {}
+    for row in rows:
+        benefits.setdefault(row["employee_id"], []).append(
+            BenefitInput(benefit_type=BenefitType(row["benefit_type"]), amount=row["amount"])
+        )
+    return benefits
 
 
 class RunTotals(BaseModel):

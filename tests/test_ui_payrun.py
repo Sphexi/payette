@@ -20,8 +20,15 @@ from pytestqt.qtbot import QtBot
 
 from payette.engine.editions import Edition, register_edition
 from payette.engine.interface import DeductionRequest, DeductionResponse
-from payette.models import Employee
-from payette.services import create_employee, get_lines, get_run, list_runs
+from payette.models import Employee, LineInput
+from payette.models.benefit import BenefitInput, BenefitType
+from payette.services import (
+    create_employee,
+    create_native_draft,
+    get_lines,
+    get_run,
+    list_runs,
+)
 from payette.services import payruns as payruns_module
 from payette.ui.dialogs import PayRunDialog
 from payette.ui.dialogs import pay_run_dialog as pay_run_dialog_module
@@ -172,3 +179,78 @@ def test_missing_hours_reports_and_does_not_persist(
     dialog.compute_button.click()
     assert dialog._draft_run_id is None
     assert list_runs(db_path=initialized_db) == []
+
+
+# ── frequency default (issue #2) ─────────────────────────────────────────────
+
+
+def test_default_frequency_is_single_in_use(
+    qtbot: QtBot, initialized_db: Path, edition: Edition, engine: None
+) -> None:
+    # Only monthly employees exist → the New Pay Run dialog defaults to monthly.
+    create_employee(_employee(employee_number="E1", pay_period=12), db_path=initialized_db)
+    create_employee(_employee(employee_number="E2", pay_period=12), db_path=initialized_db)
+    dialog = PayRunDialog(db_path=initialized_db)
+    qtbot.addWidget(dialog)
+    assert dialog._selected_pay_period() == 12
+    assert dialog._model.rowCount() == 2
+
+
+def test_default_frequency_falls_back_to_biweekly_when_mixed(
+    qtbot: QtBot, initialized_db: Path, edition: Edition, engine: None
+) -> None:
+    # A mix of frequencies (none of them bi-weekly) → default stays bi-weekly (26).
+    create_employee(_employee(employee_number="E1", pay_period=12), db_path=initialized_db)
+    create_employee(_employee(employee_number="E2", pay_period=52), db_path=initialized_db)
+    dialog = PayRunDialog(db_path=initialized_db)
+    qtbot.addWidget(dialog)
+    assert dialog._selected_pay_period() == 26
+    assert dialog._model.rowCount() == 0  # no bi-weekly employees
+
+
+# ── reopen an existing draft (issue #1 / #3) ─────────────────────────────────
+
+
+def test_reopen_draft_restores_inputs_and_finalizes(
+    qtbot: QtBot, initialized_db: Path, edition: Edition, engine: None
+) -> None:
+    emp = create_employee(
+        _employee(pay_type="hourly", pay_rate=Decimal("25.00")), db_path=initialized_db
+    ).id
+    assert emp is not None
+    result = create_native_draft(
+        pay_date=date(2026, 1, 15),
+        period_start=date(2026, 1, 1),
+        period_end=date(2026, 1, 14),
+        pay_period=26,
+        line_inputs={
+            emp: LineInput(
+                employee_id=emp,
+                hours=Decimal("80"),
+                bonus=Decimal("50.00"),
+                benefits=[BenefitInput(benefit_type=BenefitType.AUTOMOBILE, amount=Decimal("400"))],
+            )
+        },
+        db_path=initialized_db,
+    )
+    run_id = result.run.id
+    assert run_id is not None
+
+    dialog = PayRunDialog(db_path=initialized_db, pay_run_id=run_id)
+    qtbot.addWidget(dialog)
+
+    assert "Edit Pay Run" in dialog.windowTitle()
+    # Inputs restored from the stored draft.
+    hours_text = dialog._model.item(0, pay_run_dialog_module._COL_HOURS).text()
+    assert Decimal(hours_text) == Decimal("80")
+    assert dialog._model.item(0, pay_run_dialog_module._COL_BONUS).text() == "50.00"
+    assert dialog._benefits == {
+        emp: [BenefitInput(benefit_type=BenefitType.AUTOMOBILE, amount=Decimal("400"))]
+    }
+    # Results shown and Finalize enabled without recomputing.
+    assert dialog._model.item(0, pay_run_dialog_module._COL_NET).text() != ""
+    assert dialog.finalize_button.isEnabled()
+    assert dialog._draft_run_id == run_id
+
+    dialog.finalize_button.click()
+    assert get_run(run_id, db_path=initialized_db).status == "finalized"
