@@ -43,7 +43,7 @@ dependencies = [
 dev = [
     "pytest==9.1.1",
     "pytest-qt==4.5.0",
-    "ruff==0.16.0",
+    "ruff==0.16.1",
     "mypy==2.3.0",
     "pyinstaller==6.21.0",
     "xmlschema==4.3.2",
