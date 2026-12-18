@@ -1,0 +1,1802 @@
+{
+  "schema_version": 1,
+  "label": "2027-01",
+  "effective_start": "2027-01-01",
+  "source_edition": "T4127 124th ed. / TP-1015.F-V (2027-01) - derived, not an official CRA/RQ product",
+  "cra": {
+    "federal": {
+      "brackets": [
+        {
+          "threshold": "0",
+          "rate": "0.14",
+          "constant": "0"
+        },
+        {
+          "threshold": "60044",
+          "rate": "0.205",
+          "constant": "3903"
+        },
+        {
+          "threshold": "120088",
+          "rate": "0.26",
+          "constant": "10508"
+        },
+        {
+          "threshold": "186157",
+          "rate": "0.29",
+          "constant": "16092"
+        },
+        {
+          "threshold": "265203",
+          "rate": "0.33",
+          "constant": "26701"
+        }
+      ],
+      "basic_personal_amount": null,
+      "basic_personal_amount_label": "BPAF",
+      "index_rate": "0.026",
+      "lcp_rate": "0.15",
+      "lcp_max": "750",
+      "cea": "1540",
+      "s2": null,
+      "v1_tiers": [],
+      "abatement": "0.165",
+      "surtax": null
+    },
+    "provinces": {
+      "AB": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.08",
+            "constant": "0"
+          },
+          {
+            "threshold": "62424",
+            "rate": "0.1",
+            "constant": "1248"
+          },
+          {
+            "threshold": "157344",
+            "rate": "0.12",
+            "constant": "4395"
+          },
+          {
+            "threshold": "188813",
+            "rate": "0.13",
+            "constant": "6283"
+          },
+          {
+            "threshold": "251750",
+            "rate": "0.14",
+            "constant": "8801"
+          },
+          {
+            "threshold": "377625",
+            "rate": "0.15",
+            "constant": "12577"
+          }
+        ],
+        "basic_personal_amount": "23225",
+        "basic_personal_amount_label": null,
+        "index_rate": "0.020",
+        "lcp_rate": null,
+        "lcp_max": null,
+        "cea": null,
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "BC": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.056",
+            "constant": "0"
+          },
+          {
+            "threshold": "50363",
+            "rate": "0.077",
+            "constant": "1058"
+          },
+          {
+            "threshold": "100728",
+            "rate": "0.105",
+            "constant": "3878"
+          },
+          {
+            "threshold": "115648",
+            "rate": "0.1229",
+            "constant": "5948"
+          },
+          {
+            "threshold": "140430",
+            "rate": "0.147",
+            "constant": "9332"
+          },
+          {
+            "threshold": "190405",
+            "rate": "0.168",
+            "constant": "13331"
+          },
+          {
+            "threshold": "265545",
+            "rate": "0.205",
+            "constant": "23156"
+          }
+        ],
+        "basic_personal_amount": "13216",
+        "basic_personal_amount_label": null,
+        "index_rate": null,
+        "lcp_rate": null,
+        "lcp_max": null,
+        "cea": null,
+        "s2": "690",
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "MB": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.108",
+            "constant": "0"
+          },
+          {
+            "threshold": "47000",
+            "rate": "0.1275",
+            "constant": "917"
+          },
+          {
+            "threshold": "100000",
+            "rate": "0.174",
+            "constant": "5567"
+          }
+        ],
+        "basic_personal_amount": null,
+        "basic_personal_amount_label": "BPAMB",
+        "index_rate": null,
+        "lcp_rate": "0.15",
+        "lcp_max": "1800",
+        "cea": null,
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "NB": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.094",
+            "constant": "0"
+          },
+          {
+            "threshold": "53693",
+            "rate": "0.14",
+            "constant": "2470"
+          },
+          {
+            "threshold": "107388",
+            "rate": "0.16",
+            "constant": "4618"
+          },
+          {
+            "threshold": "198902",
+            "rate": "0.195",
+            "constant": "11579"
+          }
+        ],
+        "basic_personal_amount": "14019",
+        "basic_personal_amount_label": null,
+        "index_rate": "0.026",
+        "lcp_rate": "0.2",
+        "lcp_max": "2000",
+        "cea": null,
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "NL": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.087",
+            "constant": "0"
+          },
+          {
+            "threshold": "46152",
+            "rate": "0.145",
+            "constant": "2677"
+          },
+          {
+            "threshold": "92303",
+            "rate": "0.158",
+            "constant": "3877"
+          },
+          {
+            "threshold": "164792",
+            "rate": "0.178",
+            "constant": "7173"
+          },
+          {
+            "threshold": "230710",
+            "rate": "0.198",
+            "constant": "11787"
+          },
+          {
+            "threshold": "294734",
+            "rate": "0.208",
+            "constant": "14734"
+          },
+          {
+            "threshold": "589469",
+            "rate": "0.213",
+            "constant": "17681"
+          },
+          {
+            "threshold": "1178938",
+            "rate": "0.218",
+            "constant": "23576"
+          }
+        ],
+        "basic_personal_amount": "15495",
+        "basic_personal_amount_label": null,
+        "index_rate": "0.033",
+        "lcp_rate": null,
+        "lcp_max": null,
+        "cea": null,
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "NS": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.0879",
+            "constant": "0"
+          },
+          {
+            "threshold": "32080",
+            "rate": "0.1495",
+            "constant": "1976"
+          },
+          {
+            "threshold": "64160",
+            "rate": "0.1667",
+            "constant": "3080"
+          },
+          {
+            "threshold": "100827",
+            "rate": "0.175",
+            "constant": "3917"
+          },
+          {
+            "threshold": "162624",
+            "rate": "0.21",
+            "constant": "9608"
+          }
+        ],
+        "basic_personal_amount": "12350",
+        "basic_personal_amount_label": null,
+        "index_rate": "0.035",
+        "lcp_rate": "0.2",
+        "lcp_max": "2000",
+        "cea": null,
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "NT": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.059",
+            "constant": "0"
+          },
+          {
+            "threshold": "54381",
+            "rate": "0.086",
+            "constant": "1468"
+          },
+          {
+            "threshold": "108765",
+            "rate": "0.122",
+            "constant": "5384"
+          },
+          {
+            "threshold": "176827",
+            "rate": "0.1405",
+            "constant": "8655"
+          }
+        ],
+        "basic_personal_amount": "18672",
+        "basic_personal_amount_label": null,
+        "index_rate": "0.026",
+        "lcp_rate": null,
+        "lcp_max": null,
+        "cea": null,
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "NU": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.04",
+            "constant": "0"
+          },
+          {
+            "threshold": "57252",
+            "rate": "0.07",
+            "constant": "1718"
+          },
+          {
+            "threshold": "114503",
+            "rate": "0.09",
+            "constant": "4008"
+          },
+          {
+            "threshold": "186156",
+            "rate": "0.115",
+            "constant": "8662"
+          }
+        ],
+        "basic_personal_amount": "20170",
+        "basic_personal_amount_label": null,
+        "index_rate": "0.026",
+        "lcp_rate": null,
+        "lcp_max": null,
+        "cea": null,
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "ON": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.0505",
+            "constant": "0"
+          },
+          {
+            "threshold": "55023",
+            "rate": "0.0915",
+            "constant": "2256"
+          },
+          {
+            "threshold": "110049",
+            "rate": "0.1116",
+            "constant": "4468"
+          },
+          {
+            "threshold": "150000",
+            "rate": "0.1216",
+            "constant": "5968"
+          },
+          {
+            "threshold": "220000",
+            "rate": "0.1316",
+            "constant": "8168"
+          }
+        ],
+        "basic_personal_amount": "13261",
+        "basic_personal_amount_label": null,
+        "index_rate": "0.021",
+        "lcp_rate": null,
+        "lcp_max": null,
+        "cea": null,
+        "s2": "306",
+        "v1_tiers": [
+          {
+            "threshold": "5940",
+            "rate": "0.2"
+          },
+          {
+            "threshold": "7603",
+            "rate": "0.36"
+          }
+        ],
+        "abatement": null,
+        "surtax": null
+      },
+      "PE": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.095",
+            "constant": "0"
+          },
+          {
+            "threshold": "33928",
+            "rate": "0.1347",
+            "constant": "1347"
+          },
+          {
+            "threshold": "65820",
+            "rate": "0.166",
+            "constant": "3407"
+          },
+          {
+            "threshold": "106890",
+            "rate": "0.1762",
+            "constant": "4497"
+          },
+          {
+            "threshold": "142520",
+            "rate": "0.19",
+            "constant": "6464"
+          },
+          {
+            "threshold": "200000",
+            "rate": "0.2",
+            "constant": "8464"
+          }
+        ],
+        "basic_personal_amount": "15000",
+        "basic_personal_amount_label": null,
+        "index_rate": null,
+        "lcp_rate": null,
+        "lcp_max": null,
+        "cea": null,
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "SK": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.105",
+            "constant": "0"
+          },
+          {
+            "threshold": "55950",
+            "rate": "0.125",
+            "constant": "1119"
+          },
+          {
+            "threshold": "159856",
+            "rate": "0.145",
+            "constant": "4316"
+          }
+        ],
+        "basic_personal_amount": "21411",
+        "basic_personal_amount_label": null,
+        "index_rate": "0.026",
+        "lcp_rate": "0.175",
+        "lcp_max": "875",
+        "cea": null,
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      },
+      "YT": {
+        "brackets": [
+          {
+            "threshold": "0",
+            "rate": "0.064",
+            "constant": "0"
+          },
+          {
+            "threshold": "60044",
+            "rate": "0.09",
+            "constant": "1561"
+          },
+          {
+            "threshold": "120088",
+            "rate": "0.109",
+            "constant": "3843"
+          },
+          {
+            "threshold": "186157",
+            "rate": "0.128",
+            "constant": "7380"
+          },
+          {
+            "threshold": "500000",
+            "rate": "0.15",
+            "constant": "18380"
+          }
+        ],
+        "basic_personal_amount": null,
+        "basic_personal_amount_label": "BPAYT",
+        "index_rate": "0.026",
+        "lcp_rate": null,
+        "lcp_max": null,
+        "cea": "1540",
+        "s2": null,
+        "v1_tiers": [],
+        "abatement": null,
+        "surtax": null
+      }
+    },
+    "outside_canada": {
+      "brackets": [],
+      "basic_personal_amount": null,
+      "basic_personal_amount_label": null,
+      "index_rate": null,
+      "lcp_rate": null,
+      "lcp_max": null,
+      "cea": null,
+      "s2": null,
+      "v1_tiers": [],
+      "abatement": null,
+      "surtax": "0.48"
+    },
+    "federal_claim_codes": [
+      {
+        "code": 0,
+        "tc_from": null,
+        "tc_to": null,
+        "tc": "0",
+        "k1": "0"
+      },
+      {
+        "code": 1,
+        "tc_from": "0",
+        "tc_to": "16879.00",
+        "tc": "16879.00",
+        "k1": "2363.06"
+      },
+      {
+        "code": 2,
+        "tc_from": "16879.01",
+        "tc_to": "19786.00",
+        "tc": "18332.50",
+        "k1": "2566.55"
+      },
+      {
+        "code": 3,
+        "tc_from": "19786.01",
+        "tc_to": "22693.00",
+        "tc": "21239.50",
+        "k1": "2973.53"
+      },
+      {
+        "code": 4,
+        "tc_from": "22693.01",
+        "tc_to": "25600.00",
+        "tc": "24146.50",
+        "k1": "3380.51"
+      },
+      {
+        "code": 5,
+        "tc_from": "25600.01",
+        "tc_to": "28507.00",
+        "tc": "27053.50",
+        "k1": "3787.49"
+      },
+      {
+        "code": 6,
+        "tc_from": "28507.01",
+        "tc_to": "31414.00",
+        "tc": "29960.50",
+        "k1": "4194.47"
+      },
+      {
+        "code": 7,
+        "tc_from": "31414.01",
+        "tc_to": "34321.00",
+        "tc": "32867.50",
+        "k1": "4601.45"
+      },
+      {
+        "code": 8,
+        "tc_from": "34321.01",
+        "tc_to": "37228.00",
+        "tc": "35774.50",
+        "k1": "5008.43"
+      },
+      {
+        "code": 9,
+        "tc_from": "37228.01",
+        "tc_to": "40135.00",
+        "tc": "38681.50",
+        "k1": "5415.41"
+      },
+      {
+        "code": 10,
+        "tc_from": "40135.01",
+        "tc_to": "43042.00",
+        "tc": "41588.50",
+        "k1": "5822.39"
+      }
+    ],
+    "provincial_claim_codes": {
+      "AB": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "23225.00",
+          "tc": "23225.00",
+          "k1": "1858.00"
+        },
+        {
+          "code": 2,
+          "tc_from": "23225.01",
+          "tc_to": "26547.00",
+          "tc": "24886.00",
+          "k1": "1990.88"
+        },
+        {
+          "code": 3,
+          "tc_from": "26547.01",
+          "tc_to": "29869.00",
+          "tc": "28208.00",
+          "k1": "2256.64"
+        },
+        {
+          "code": 4,
+          "tc_from": "29869.01",
+          "tc_to": "33191.00",
+          "tc": "31530.00",
+          "k1": "2522.40"
+        },
+        {
+          "code": 5,
+          "tc_from": "33191.01",
+          "tc_to": "36513.00",
+          "tc": "34852.00",
+          "k1": "2788.16"
+        },
+        {
+          "code": 6,
+          "tc_from": "36513.01",
+          "tc_to": "39835.00",
+          "tc": "38174.00",
+          "k1": "3053.92"
+        },
+        {
+          "code": 7,
+          "tc_from": "39835.01",
+          "tc_to": "43157.00",
+          "tc": "41496.00",
+          "k1": "3319.68"
+        },
+        {
+          "code": 8,
+          "tc_from": "43157.01",
+          "tc_to": "46479.00",
+          "tc": "44818.00",
+          "k1": "3585.44"
+        },
+        {
+          "code": 9,
+          "tc_from": "46479.01",
+          "tc_to": "49801.00",
+          "tc": "48140.00",
+          "k1": "3851.20"
+        },
+        {
+          "code": 10,
+          "tc_from": "49801.01",
+          "tc_to": "53123.00",
+          "tc": "51462.00",
+          "k1": "4116.96"
+        }
+      ],
+      "BC": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "13216.00",
+          "tc": "13216.00",
+          "k1": "740.1"
+        },
+        {
+          "code": 2,
+          "tc_from": "13216.01",
+          "tc_to": "16190.00",
+          "tc": "14703.00",
+          "k1": "823.37"
+        },
+        {
+          "code": 3,
+          "tc_from": "16190.01",
+          "tc_to": "19164.00",
+          "tc": "17677.00",
+          "k1": "989.91"
+        },
+        {
+          "code": 4,
+          "tc_from": "19164.01",
+          "tc_to": "22138.00",
+          "tc": "20651.00",
+          "k1": "1156.46"
+        },
+        {
+          "code": 5,
+          "tc_from": "22138.01",
+          "tc_to": "25112.00",
+          "tc": "23625.00",
+          "k1": "1323.00"
+        },
+        {
+          "code": 6,
+          "tc_from": "25112.01",
+          "tc_to": "28086.00",
+          "tc": "26599.00",
+          "k1": "1489.54"
+        },
+        {
+          "code": 7,
+          "tc_from": "28086.01",
+          "tc_to": "31060.00",
+          "tc": "29573.00",
+          "k1": "1656.09"
+        },
+        {
+          "code": 8,
+          "tc_from": "31060.01",
+          "tc_to": "34034.00",
+          "tc": "32547.00",
+          "k1": "1822.63"
+        },
+        {
+          "code": 9,
+          "tc_from": "34034.01",
+          "tc_to": "37008.00",
+          "tc": "35521.00",
+          "k1": "1989.18"
+        },
+        {
+          "code": 10,
+          "tc_from": "37008.01",
+          "tc_to": "39982.00",
+          "tc": "38495.00",
+          "k1": "2155.72"
+        }
+      ],
+      "MB": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "15780.00",
+          "tc": "15780.00",
+          "k1": "1704.24"
+        },
+        {
+          "code": 2,
+          "tc_from": "15780.01",
+          "tc_to": "17473.00",
+          "tc": "16626.50",
+          "k1": "1795.66"
+        },
+        {
+          "code": 3,
+          "tc_from": "17473.01",
+          "tc_to": "19166.00",
+          "tc": "18319.50",
+          "k1": "1978.51"
+        },
+        {
+          "code": 4,
+          "tc_from": "19166.01",
+          "tc_to": "20859.00",
+          "tc": "20012.50",
+          "k1": "2161.35"
+        },
+        {
+          "code": 5,
+          "tc_from": "20859.01",
+          "tc_to": "22552.00",
+          "tc": "21705.50",
+          "k1": "2344.19"
+        },
+        {
+          "code": 6,
+          "tc_from": "22552.01",
+          "tc_to": "24245.00",
+          "tc": "23398.50",
+          "k1": "2527.04"
+        },
+        {
+          "code": 7,
+          "tc_from": "24245.01",
+          "tc_to": "25938.00",
+          "tc": "25091.50",
+          "k1": "2709.88"
+        },
+        {
+          "code": 8,
+          "tc_from": "25938.01",
+          "tc_to": "27631.00",
+          "tc": "26784.50",
+          "k1": "2892.73"
+        },
+        {
+          "code": 9,
+          "tc_from": "27631.01",
+          "tc_to": "29324.00",
+          "tc": "28477.50",
+          "k1": "3075.57"
+        },
+        {
+          "code": 10,
+          "tc_from": "29324.01",
+          "tc_to": "31017.00",
+          "tc": "30170.50",
+          "k1": "3258.41"
+        }
+      ],
+      "NB": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "14019.00",
+          "tc": "14019.00",
+          "k1": "1317.79"
+        },
+        {
+          "code": 2,
+          "tc_from": "14019.01",
+          "tc_to": "16889.00",
+          "tc": "15454.00",
+          "k1": "1452.68"
+        },
+        {
+          "code": 3,
+          "tc_from": "16889.01",
+          "tc_to": "19759.00",
+          "tc": "18324.00",
+          "k1": "1722.46"
+        },
+        {
+          "code": 4,
+          "tc_from": "19759.01",
+          "tc_to": "22629.00",
+          "tc": "21194.00",
+          "k1": "1992.24"
+        },
+        {
+          "code": 5,
+          "tc_from": "22629.01",
+          "tc_to": "25499.00",
+          "tc": "24064.00",
+          "k1": "2262.02"
+        },
+        {
+          "code": 6,
+          "tc_from": "25499.01",
+          "tc_to": "28369.00",
+          "tc": "26934.00",
+          "k1": "2531.80"
+        },
+        {
+          "code": 7,
+          "tc_from": "28369.01",
+          "tc_to": "31239.00",
+          "tc": "29804.00",
+          "k1": "2801.58"
+        },
+        {
+          "code": 8,
+          "tc_from": "31239.01",
+          "tc_to": "34109.00",
+          "tc": "32674.00",
+          "k1": "3071.36"
+        },
+        {
+          "code": 9,
+          "tc_from": "34109.01",
+          "tc_to": "36979.00",
+          "tc": "35544.00",
+          "k1": "3341.14"
+        },
+        {
+          "code": 10,
+          "tc_from": "36979.01",
+          "tc_to": "39849.00",
+          "tc": "38414.00",
+          "k1": "3610.92"
+        }
+      ],
+      "NL": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "15495.00",
+          "tc": "15495.00",
+          "k1": "1348.07"
+        },
+        {
+          "code": 2,
+          "tc_from": "15495.01",
+          "tc_to": "17991.00",
+          "tc": "16743.00",
+          "k1": "1456.64"
+        },
+        {
+          "code": 3,
+          "tc_from": "17991.01",
+          "tc_to": "20487.00",
+          "tc": "19239.00",
+          "k1": "1673.79"
+        },
+        {
+          "code": 4,
+          "tc_from": "20487.01",
+          "tc_to": "22983.00",
+          "tc": "21735.00",
+          "k1": "1890.95"
+        },
+        {
+          "code": 5,
+          "tc_from": "22983.01",
+          "tc_to": "25479.00",
+          "tc": "24231.00",
+          "k1": "2108.10"
+        },
+        {
+          "code": 6,
+          "tc_from": "25479.01",
+          "tc_to": "27975.00",
+          "tc": "26727.00",
+          "k1": "2325.25"
+        },
+        {
+          "code": 7,
+          "tc_from": "27975.01",
+          "tc_to": "30471.00",
+          "tc": "29223.00",
+          "k1": "2542.40"
+        },
+        {
+          "code": 8,
+          "tc_from": "30471.01",
+          "tc_to": "32967.00",
+          "tc": "31719.00",
+          "k1": "2759.55"
+        },
+        {
+          "code": 9,
+          "tc_from": "32967.01",
+          "tc_to": "35463.00",
+          "tc": "34215.00",
+          "k1": "2976.71"
+        },
+        {
+          "code": 10,
+          "tc_from": "35463.01",
+          "tc_to": "37959.00",
+          "tc": "36711.00",
+          "k1": "3193.86"
+        }
+      ],
+      "NS": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "12350.00",
+          "tc": "12350.00",
+          "k1": "1085.57"
+        },
+        {
+          "code": 2,
+          "tc_from": "12350.01",
+          "tc_to": "14085.00",
+          "tc": "13217.50",
+          "k1": "1161.82"
+        },
+        {
+          "code": 3,
+          "tc_from": "14085.01",
+          "tc_to": "15820.00",
+          "tc": "14952.50",
+          "k1": "1314.32"
+        },
+        {
+          "code": 4,
+          "tc_from": "15820.01",
+          "tc_to": "17555.00",
+          "tc": "16687.50",
+          "k1": "1466.83"
+        },
+        {
+          "code": 5,
+          "tc_from": "17555.01",
+          "tc_to": "19290.00",
+          "tc": "18422.50",
+          "k1": "1619.34"
+        },
+        {
+          "code": 6,
+          "tc_from": "19290.01",
+          "tc_to": "21025.00",
+          "tc": "20157.50",
+          "k1": "1771.84"
+        },
+        {
+          "code": 7,
+          "tc_from": "21025.01",
+          "tc_to": "22760.00",
+          "tc": "21892.50",
+          "k1": "1924.35"
+        },
+        {
+          "code": 8,
+          "tc_from": "22760.01",
+          "tc_to": "24495.00",
+          "tc": "23627.50",
+          "k1": "2076.86"
+        },
+        {
+          "code": 9,
+          "tc_from": "24495.01",
+          "tc_to": "26230.00",
+          "tc": "25362.50",
+          "k1": "2229.36"
+        },
+        {
+          "code": 10,
+          "tc_from": "26230.01",
+          "tc_to": "27965.00",
+          "tc": "27097.50",
+          "k1": "2381.87"
+        }
+      ],
+      "NT": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "18672.00",
+          "tc": "18672.00",
+          "k1": "1101.65"
+        },
+        {
+          "code": 2,
+          "tc_from": "18672.01",
+          "tc_to": "21883.00",
+          "tc": "20277.50",
+          "k1": "1196.37"
+        },
+        {
+          "code": 3,
+          "tc_from": "21883.01",
+          "tc_to": "25094.00",
+          "tc": "23488.50",
+          "k1": "1385.82"
+        },
+        {
+          "code": 4,
+          "tc_from": "25094.01",
+          "tc_to": "28305.00",
+          "tc": "26699.50",
+          "k1": "1575.27"
+        },
+        {
+          "code": 5,
+          "tc_from": "28305.01",
+          "tc_to": "31516.00",
+          "tc": "29910.50",
+          "k1": "1764.72"
+        },
+        {
+          "code": 6,
+          "tc_from": "31516.01",
+          "tc_to": "34727.00",
+          "tc": "33121.50",
+          "k1": "1954.17"
+        },
+        {
+          "code": 7,
+          "tc_from": "34727.01",
+          "tc_to": "37938.00",
+          "tc": "36332.50",
+          "k1": "2143.62"
+        },
+        {
+          "code": 8,
+          "tc_from": "37938.01",
+          "tc_to": "41149.00",
+          "tc": "39543.50",
+          "k1": "2333.07"
+        },
+        {
+          "code": 9,
+          "tc_from": "41149.01",
+          "tc_to": "44360.00",
+          "tc": "42754.50",
+          "k1": "2522.52"
+        },
+        {
+          "code": 10,
+          "tc_from": "44360.01",
+          "tc_to": "47571.00",
+          "tc": "45965.50",
+          "k1": "2711.96"
+        }
+      ],
+      "NU": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "20170.00",
+          "tc": "20170.00",
+          "k1": "806.8"
+        },
+        {
+          "code": 2,
+          "tc_from": "20170.01",
+          "tc_to": "23432.00",
+          "tc": "21801.00",
+          "k1": "872.04"
+        },
+        {
+          "code": 3,
+          "tc_from": "23432.01",
+          "tc_to": "26694.00",
+          "tc": "25063.00",
+          "k1": "1002.52"
+        },
+        {
+          "code": 4,
+          "tc_from": "26694.01",
+          "tc_to": "29956.00",
+          "tc": "28325.00",
+          "k1": "1133.00"
+        },
+        {
+          "code": 5,
+          "tc_from": "29956.01",
+          "tc_to": "33218.00",
+          "tc": "31587.00",
+          "k1": "1263.48"
+        },
+        {
+          "code": 6,
+          "tc_from": "33218.01",
+          "tc_to": "36480.00",
+          "tc": "34849.00",
+          "k1": "1393.96"
+        },
+        {
+          "code": 7,
+          "tc_from": "36480.01",
+          "tc_to": "39742.00",
+          "tc": "38111.00",
+          "k1": "1524.44"
+        },
+        {
+          "code": 8,
+          "tc_from": "39742.01",
+          "tc_to": "43004.00",
+          "tc": "41373.00",
+          "k1": "1654.92"
+        },
+        {
+          "code": 9,
+          "tc_from": "43004.01",
+          "tc_to": "46266.00",
+          "tc": "44635.00",
+          "k1": "1785.40"
+        },
+        {
+          "code": 10,
+          "tc_from": "46266.01",
+          "tc_to": "49528.00",
+          "tc": "47897.00",
+          "k1": "1915.88"
+        }
+      ],
+      "ON": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "13261.00",
+          "tc": "13261.00",
+          "k1": "669.68"
+        },
+        {
+          "code": 2,
+          "tc_from": "13261.01",
+          "tc_to": "16118.00",
+          "tc": "14689.50",
+          "k1": "741.82"
+        },
+        {
+          "code": 3,
+          "tc_from": "16118.01",
+          "tc_to": "18975.00",
+          "tc": "17546.50",
+          "k1": "886.1"
+        },
+        {
+          "code": 4,
+          "tc_from": "18975.01",
+          "tc_to": "21832.00",
+          "tc": "20403.50",
+          "k1": "1030.38"
+        },
+        {
+          "code": 5,
+          "tc_from": "21832.01",
+          "tc_to": "24689.00",
+          "tc": "23260.50",
+          "k1": "1174.66"
+        },
+        {
+          "code": 6,
+          "tc_from": "24689.01",
+          "tc_to": "27546.00",
+          "tc": "26117.50",
+          "k1": "1318.93"
+        },
+        {
+          "code": 7,
+          "tc_from": "27546.01",
+          "tc_to": "30403.00",
+          "tc": "28974.50",
+          "k1": "1463.21"
+        },
+        {
+          "code": 8,
+          "tc_from": "30403.01",
+          "tc_to": "33260.00",
+          "tc": "31831.50",
+          "k1": "1607.49"
+        },
+        {
+          "code": 9,
+          "tc_from": "33260.01",
+          "tc_to": "36117.00",
+          "tc": "34688.50",
+          "k1": "1751.77"
+        },
+        {
+          "code": 10,
+          "tc_from": "36117.01",
+          "tc_to": "38974.00",
+          "tc": "37545.50",
+          "k1": "1896.05"
+        }
+      ],
+      "PE": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "15000.00",
+          "tc": "15000.00",
+          "k1": "1425.00"
+        },
+        {
+          "code": 2,
+          "tc_from": "15000.01",
+          "tc_to": "16600.00",
+          "tc": "15800.00",
+          "k1": "1501.00"
+        },
+        {
+          "code": 3,
+          "tc_from": "16600.01",
+          "tc_to": "18200.00",
+          "tc": "17400.00",
+          "k1": "1653.00"
+        },
+        {
+          "code": 4,
+          "tc_from": "18200.01",
+          "tc_to": "19800.00",
+          "tc": "19000.00",
+          "k1": "1805.00"
+        },
+        {
+          "code": 5,
+          "tc_from": "19800.01",
+          "tc_to": "21400.00",
+          "tc": "20600.00",
+          "k1": "1957.00"
+        },
+        {
+          "code": 6,
+          "tc_from": "21400.01",
+          "tc_to": "23000.00",
+          "tc": "22200.00",
+          "k1": "2109.00"
+        },
+        {
+          "code": 7,
+          "tc_from": "23000.01",
+          "tc_to": "24600.00",
+          "tc": "23800.00",
+          "k1": "2261.00"
+        },
+        {
+          "code": 8,
+          "tc_from": "24600.01",
+          "tc_to": "26200.00",
+          "tc": "25400.00",
+          "k1": "2413.00"
+        },
+        {
+          "code": 9,
+          "tc_from": "26200.01",
+          "tc_to": "27800.00",
+          "tc": "27000.00",
+          "k1": "2565.00"
+        },
+        {
+          "code": 10,
+          "tc_from": "27800.01",
+          "tc_to": "29400.00",
+          "tc": "28600.00",
+          "k1": "2717.00"
+        }
+      ],
+      "SK": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "21411.00",
+          "tc": "21411.00",
+          "k1": "2248.16"
+        },
+        {
+          "code": 2,
+          "tc_from": "21411.01",
+          "tc_to": "23969.00",
+          "tc": "22690.00",
+          "k1": "2382.45"
+        },
+        {
+          "code": 3,
+          "tc_from": "23969.01",
+          "tc_to": "26527.00",
+          "tc": "25248.00",
+          "k1": "2651.04"
+        },
+        {
+          "code": 4,
+          "tc_from": "26527.01",
+          "tc_to": "29085.00",
+          "tc": "27806.00",
+          "k1": "2919.63"
+        },
+        {
+          "code": 5,
+          "tc_from": "29085.01",
+          "tc_to": "31643.00",
+          "tc": "30364.00",
+          "k1": "3188.22"
+        },
+        {
+          "code": 6,
+          "tc_from": "31643.01",
+          "tc_to": "34201.00",
+          "tc": "32922.00",
+          "k1": "3456.81"
+        },
+        {
+          "code": 7,
+          "tc_from": "34201.01",
+          "tc_to": "36759.00",
+          "tc": "35480.00",
+          "k1": "3725.40"
+        },
+        {
+          "code": 8,
+          "tc_from": "36759.01",
+          "tc_to": "39317.00",
+          "tc": "38038.00",
+          "k1": "3993.99"
+        },
+        {
+          "code": 9,
+          "tc_from": "39317.01",
+          "tc_to": "41875.00",
+          "tc": "40596.00",
+          "k1": "4262.58"
+        },
+        {
+          "code": 10,
+          "tc_from": "41875.01",
+          "tc_to": "44433.00",
+          "tc": "43154.00",
+          "k1": "4531.17"
+        }
+      ],
+      "YT": [
+        {
+          "code": 0,
+          "tc_from": null,
+          "tc_to": null,
+          "tc": "0",
+          "k1": "0"
+        },
+        {
+          "code": 1,
+          "tc_from": "0",
+          "tc_to": "16879.00",
+          "tc": "16879.00",
+          "k1": "1080.26"
+        },
+        {
+          "code": 2,
+          "tc_from": "16879.01",
+          "tc_to": "19786.00",
+          "tc": "18332.50",
+          "k1": "1173.28"
+        },
+        {
+          "code": 3,
+          "tc_from": "19786.01",
+          "tc_to": "22693.00",
+          "tc": "21239.50",
+          "k1": "1359.33"
+        },
+        {
+          "code": 4,
+          "tc_from": "22693.01",
+          "tc_to": "25600.00",
+          "tc": "24146.50",
+          "k1": "1545.38"
+        },
+        {
+          "code": 5,
+          "tc_from": "25600.01",
+          "tc_to": "28507.00",
+          "tc": "27053.50",
+          "k1": "1731.42"
+        },
+        {
+          "code": 6,
+          "tc_from": "28507.01",
+          "tc_to": "31414.00",
+          "tc": "29960.50",
+          "k1": "1917.47"
+        },
+        {
+          "code": 7,
+          "tc_from": "31414.01",
+          "tc_to": "34321.00",
+          "tc": "32867.50",
+          "k1": "2103.52"
+        },
+        {
+          "code": 8,
+          "tc_from": "34321.01",
+          "tc_to": "37228.00",
+          "tc": "35774.50",
+          "k1": "2289.57"
+        },
+        {
+          "code": 9,
+          "tc_from": "37228.01",
+          "tc_to": "40135.00",
+          "tc": "38681.50",
+          "k1": "2475.62"
+        },
+        {
+          "code": 10,
+          "tc_from": "40135.01",
+          "tc_to": "43042.00",
+          "tc": "41588.50",
+          "k1": "2661.66"
+        }
+      ]
+    },
+    "cpp": {
+      "ympe": "76700.00",
+      "basic_exemption": "3500.00",
+      "ymce": "73200.00",
+      "total_rate": "0.0575",
+      "max_total": "4209.00",
+      "base_rate": "0.0475",
+      "max_base": "3477.00",
+      "first_additional_rate": "0.01",
+      "max_first_additional": "732",
+      "yampe": "87400.00",
+      "second_additional_rate": "0.04",
+      "max_second_additional": "428"
+    },
+    "qpp": {
+      "ympe": "76700.00",
+      "basic_exemption": "3500.00",
+      "ymce": "73200.00",
+      "total_rate": "0.063",
+      "max_total": "4611.60",
+      "base_rate": "0.053",
+      "max_base": "3879.60",
+      "first_additional_rate": "0.01",
+      "max_first_additional": "732",
+      "yampe": "87400.00",
+      "second_additional_rate": "0.04",
+      "max_second_additional": "428"
+    },
+    "ei": {
+      "max_insurable": "70800.00",
+      "employee_rate": "0.0164",
+      "employer_rate": "0.02296",
+      "max_employee_premium": "1161.12",
+      "max_employer_premium": "1625.57"
+    },
+    "ei_qc": {
+      "max_insurable": "70800.00",
+      "employee_rate": "0.0129",
+      "employer_rate": "0.01806",
+      "max_employee_premium": "913.32",
+      "max_employer_premium": "1278.65"
+    },
+    "qpip": {
+      "max_insurable": "106000.00",
+      "employee_rate": "0.0043",
+      "employer_rate": "0.00602",
+      "max_employee_premium": "455.8",
+      "max_employer_premium": "638.12"
+    }
+  },
+  "formula_constants": {
+    "bpaf": {
+      "max": {
+        "value": "16879",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "min": {
+        "value": "15214",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "clawback_start": {
+        "value": "186157",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "clawback_end": {
+        "value": "265203",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "clawback_amount": {
+        "value": "1665",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "clawback_range": {
+        "value": "79046",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      }
+    },
+    "bpamb": {
+      "max": {
+        "value": "15780",
+        "cite": "T4127 124th ed., p.9 (BPAMB)"
+      },
+      "clawback_start": {
+        "value": "200000",
+        "cite": "T4127 124th ed., p.9 (BPAMB)"
+      },
+      "clawback_end": {
+        "value": "400000",
+        "cite": "T4127 124th ed., p.9 (BPAMB)"
+      }
+    },
+    "ontario_health_premium_tiers": [
+      {
+        "upper": "20000",
+        "base": "0",
+        "rate": "0",
+        "cap": "0",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": "36000",
+        "base": "0",
+        "rate": "0.06",
+        "cap": "300",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": "48000",
+        "base": "300",
+        "rate": "0.06",
+        "cap": "450",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": "72000",
+        "base": "450",
+        "rate": "0.25",
+        "cap": "600",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": "200000",
+        "base": "600",
+        "rate": "0.25",
+        "cap": "750",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": null,
+        "base": "750",
+        "rate": "0.25",
+        "cap": "900",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      }
+    ],
+    "bc_tax_reduction": {
+      "low": {
+        "value": "25570",
+        "cite": "T4127 124th ed., p.20, Step 5 British Columbia"
+      },
+      "high": {
+        "value": "44952",
+        "cite": "T4127 124th ed., p.20, Step 5 British Columbia"
+      },
+      "rate": {
+        "value": "0.0356",
+        "cite": "T4127 124th ed., p.20, Step 5 British Columbia"
+      }
+    },
+    "alberta_k5p": {
+      "threshold": {
+        "value": "4993.92",
+        "cite": "T4127 124th ed., p.20, Step 5 Alberta (K5P)"
+      },
+      "rate": {
+        "value": "0.25",
+        "cite": "T4127 124th ed., p.20, Step 5 Alberta (K5P)"
+      }
+    },
+    "yukon_k4p": {
+      "rate": {
+        "value": "0.064",
+        "cite": "T4127 124th ed., p.22, Yukon Canada Employment Amount credit (K4P rate)"
+      }
+    },
+    "ontario_tax_reduction_per_dependant": {
+      "value": "566",
+      "cite": "T4127 124th ed., p.22, Ontario tax reduction (per-dependant amount)"
+    },
+    "employer_ei_multiplier": {
+      "value": "1.4",
+      "cite": "CRA employer guide (EI 1.4x rule)"
+    }
+  },
+  "quebec": {
+    "brackets": [
+      {
+        "threshold": "0",
+        "rate": "0.14",
+        "constant": "0",
+        "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+      },
+      {
+        "threshold": "56055",
+        "rate": "0.19",
+        "constant": "2802",
+        "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+      },
+      {
+        "threshold": "112105",
+        "rate": "0.24",
+        "constant": "8408",
+        "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+      },
+      {
+        "threshold": "136410",
+        "rate": "0.2575",
+        "constant": "10795",
+        "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+      }
+    ],
+    "basic_personal_amount": {
+      "value": "19549",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+    },
+    "credit_rate": {
+      "value": "0.14",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.14 (0.14 × E)"
+    },
+    "worker_deduction_rate": {
+      "value": "0.06",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.12 (factor H)"
+    },
+    "worker_deduction_annual_max": {
+      "value": "1495",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.6"
+    },
+    "federal_abatement": {
+      "value": "0.165",
+      "cite": "T4127 124th ed., p.33, Table 8.2 (QC abatement)"
+    },
+    "ftq_rate": {
+      "value": "0.15",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.14 (FTQ credit)"
+    },
+    "fondaction_rate": {
+      "value": "0.15",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.14 (Fondaction credit)"
+    }
+  },
+  "provenance": {
+    "builder": "gh-action",
+    "csv_source_checksum": "1cac836e2edc8120afaa2e47d34a9d30099d82cbe3b3f77e29da1c2c059d1b41",
+    "note": null
+  }
+}

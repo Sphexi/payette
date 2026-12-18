@@ -5,6 +5,16 @@
       "label": "2026-01",
       "effective_start": "2026-01-01",
       "description": "T4127 122nd ed. / TP-1015.F-V (2026-01) - derived, not an official CRA/RQ product"
+    },
+    {
+      "label": "2026-07",
+      "effective_start": "2026-07-01",
+      "description": "T4127 123rd ed. (July 2026) / TP-1015.F-V (2026-01) - derived, not an official CRA/RQ product"
+    },
+    {
+      "label": "2027-01",
+      "effective_start": "2027-01-01",
+      "description": "T4127 124th ed. / TP-1015.F-V (2027-01) - derived, not an official CRA/RQ product"
     }
   ]
 }
