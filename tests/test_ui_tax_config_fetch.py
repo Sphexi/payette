@@ -18,12 +18,14 @@ from PySide6.QtWidgets import QDialog, QMessageBox
 from pytestqt.qtbot import QtBot
 
 from payette.db import gate
+from payette.engine.edition_index import EditionOffer
 from payette.engine.editions import Edition, get_edition
 from payette.engine.tax_config import TAX_CONFIG_FILENAME, assemble_tax_config, write_tax_config
 from payette.engine.vendor.payroll_calc.data.schema import CraData
 from payette.paths import AppPaths, ensure_app_dirs
 from payette.security import VaultSession
 from payette.services.tax_config_service import (
+    ConfigFetchError,
     ConfigVerificationError,
     ImportResult,
     register_from_disk,
@@ -54,11 +56,13 @@ def unlocked(app_paths: AppPaths, qtbot: QtBot) -> Iterator[tuple[MainWindow, Ap
 class _FakeDialog:
     """Stand-in for EditionDownloadDialog accepting the Update-from-Repo kwargs."""
 
-    def __init__(self, label: str, **_kwargs: object) -> None:
+    def __init__(self, label: str, *, accepted: bool = True, **_kwargs: object) -> None:
         self._label = label
+        self._accepted = accepted
 
     def exec(self) -> int:
-        return int(QDialog.DialogCode.Accepted)
+        code = QDialog.DialogCode.Accepted if self._accepted else QDialog.DialogCode.Rejected
+        return int(code)
 
     def selected_label(self) -> str:
         return self._label
@@ -91,24 +95,95 @@ def _import_result(label: str) -> ImportResult:
     )
 
 
+_PUBLISHED = (EditionOffer("2026-01", date(2026, 1, 1), "January 2026"),)
+
+
 def test_update_fresh_dispatches_fetch(
-    unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch
+    unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch, qtbot: QtBot
 ) -> None:
     """A fresh edition dispatches a fetch with allow_replace=False."""
     window, _paths = unlocked
-    monkeypatch.setattr(mw, "EditionDownloadDialog", lambda **k: _FakeDialog("2026-01", **k))
+    monkeypatch.setattr(mw, "fetch_edition_index", lambda: _PUBLISHED)
+    offered: list[object] = []
+    monkeypatch.setattr(
+        mw,
+        "EditionDownloadDialog",
+        lambda **k: offered.append(k["editions"]) or _FakeDialog("2026-01", **k),
+    )
     dispatched: list[tuple[str, bool]] = []
     monkeypatch.setattr(
         window,
         "_start_config_fetch",
         lambda label, *, allow_replace: dispatched.append((label, allow_replace)),
     )
+
     window._update_tax_config_action.trigger()
+    qtbot.waitUntil(lambda: bool(dispatched))
+
+    assert offered == [_PUBLISHED]
     assert dispatched == [("2026-01", False)]
 
 
+def test_update_with_catalogue_unavailable_offers_installed_and_bundled_editions(
+    unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch, qtbot: QtBot
+) -> None:
+    """When the catalogue cannot be loaded, installed and bundled editions are offered."""
+    window, paths = unlocked
+    _write_config_on_disk(paths.cra_data_dir, "2026-01", date(2026, 1, 1))
+    register_from_disk("2026-01")
+
+    def _offline() -> tuple[EditionOffer, ...]:
+        raise ConfigFetchError("offline")
+
+    monkeypatch.setattr(mw, "fetch_edition_index", _offline)
+    monkeypatch.setattr(
+        mw, "bundled_edition_offers", lambda: (EditionOffer("2027-01", date(2027, 1, 1), "b"),)
+    )
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: None))
+    offered: list[tuple[str, ...]] = []
+    monkeypatch.setattr(
+        mw,
+        "EditionDownloadDialog",
+        lambda **k: (
+            offered.append(tuple(o.label for o in k["editions"]))
+            or _FakeDialog("2026-01", accepted=False)
+        ),
+    )
+
+    window._update_tax_config_action.trigger()
+    qtbot.waitUntil(lambda: bool(offered))
+
+    assert offered == [("2026-01", "2027-01")]
+
+
+def test_update_with_catalogue_failing_verification_offers_nothing(
+    unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch, qtbot: QtBot
+) -> None:
+    """A catalogue that fails signature verification is refused with no fallback list."""
+    window, paths = unlocked
+    _write_config_on_disk(paths.cra_data_dir, "2026-01", date(2026, 1, 1))
+    register_from_disk("2026-01")
+
+    def _tampered() -> tuple[EditionOffer, ...]:
+        raise ConfigVerificationError("bad signature")
+
+    monkeypatch.setattr(mw, "fetch_edition_index", _tampered)
+    refused: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "critical", staticmethod(lambda _p, _t, text, *a, **k: refused.append(text))
+    )
+    offered: list[object] = []
+    monkeypatch.setattr(mw, "EditionDownloadDialog", lambda **k: offered.append(k))
+
+    window._update_tax_config_action.trigger()
+    qtbot.waitUntil(lambda: bool(refused))
+
+    assert offered == []
+    assert "bad signature" in refused[0]
+
+
 def test_update_existing_prompts_then_dispatches_replace(
-    unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch
+    unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch, qtbot: QtBot
 ) -> None:
     """An installed edition prompts, then dispatches with allow_replace=True."""
     window, paths = unlocked
@@ -116,6 +191,7 @@ def test_update_existing_prompts_then_dispatches_replace(
     register_from_disk("2026-01")
     assert get_edition("2026-01") is not None
 
+    monkeypatch.setattr(mw, "fetch_edition_index", lambda: _PUBLISHED)
     monkeypatch.setattr(mw, "EditionDownloadDialog", lambda **k: _FakeDialog("2026-01", **k))
     monkeypatch.setattr(
         QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)
@@ -127,6 +203,8 @@ def test_update_existing_prompts_then_dispatches_replace(
         lambda label, *, allow_replace: dispatched.append((label, allow_replace)),
     )
     window._update_tax_config_action.trigger()
+    qtbot.waitUntil(lambda: bool(dispatched))
+
     assert dispatched == [("2026-01", True)]
 
 

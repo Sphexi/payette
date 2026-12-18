@@ -7,7 +7,7 @@ uploads via *Internet File Transfer*:
 ``Submission → T619 (transmitter) + Return → T4A (T4ASlip* + T4ASummary)``. Every
 element name, nesting, and value format traces to the vendored CRA schema
 (``T619_T4A.xsd`` + ``complex.xsd`` + ``simple.xsd`` +
-``t4a.xsd``, edition 1.26) — no invented tags. The generated file is
+``t4a.xsd``, edition 1.27) — no invented tags. The generated file is
 validated against that XSD in the test suite as an acceptance gate. The
 app only writes the file; the operator uploads it — no submission, no money
 movement.

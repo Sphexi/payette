@@ -292,7 +292,7 @@ def _complete_cra_data() -> CraData:
 
 def test_completeness_flags_missing_pieces_on_empty_config() -> None:
     """An empty config reports the federal, provincial, and Quebec gaps."""
-    config = assemble_tax_config(CraData(), label="x", effective_start=date(2026, 1, 1))
+    config = assemble_tax_config(CraData(), label="2026-01", effective_start=date(2026, 1, 1))
     problems = validate_config_completeness(config)
     assert "federal income-tax brackets" in problems
     assert "federal claim-code table" in problems
@@ -304,7 +304,9 @@ def test_completeness_flags_missing_pieces_on_empty_config() -> None:
 
 def test_completeness_passes_for_complete_config() -> None:
     """A config with every required table reports no problems."""
-    config = assemble_tax_config(_complete_cra_data(), label="x", effective_start=date(2026, 1, 1))
+    config = assemble_tax_config(
+        _complete_cra_data(), label="2026-01", effective_start=date(2026, 1, 1)
+    )
     assert validate_config_completeness(config) == []
 
 
@@ -312,7 +314,7 @@ def test_completeness_flags_a_single_missing_province() -> None:
     """Dropping one province's claim codes is reported precisely."""
     cra = _complete_cra_data()
     del cra.provincial_claim_codes["BC"]
-    config = assemble_tax_config(cra, label="x", effective_start=date(2026, 1, 1))
+    config = assemble_tax_config(cra, label="2026-01", effective_start=date(2026, 1, 1))
     problems = validate_config_completeness(config)
     assert problems == ["BC claim-code table"]
 
@@ -344,7 +346,7 @@ def test_engine_reads_config_when_no_csvs_present(tmp_path: Path) -> None:
 def test_build_edition_config_raises_on_missing_csvs(tmp_path: Path) -> None:
     """Assembly from an empty dir raises — justifying the downloader's best-effort catch."""
     with pytest.raises(Exception):  # noqa: B017 - loader raises FileNotFoundError-ish
-        build_edition_config(tmp_path, label="x", effective_start=date(2026, 1, 1))
+        build_edition_config(tmp_path, label="2026-01", effective_start=date(2026, 1, 1))
 
 
 @pytest.mark.skipif(

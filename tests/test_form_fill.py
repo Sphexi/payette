@@ -32,6 +32,8 @@ from payette.output.form_templates import (
     resolve_template,
 )
 
+_YEAR_2025 = 2025
+
 # ── form_money ────────────────────────────────────────────────────────────────
 
 
@@ -242,40 +244,75 @@ class TestResolveTemplate:
         _touch(tmp_path, "t4sum-fill-25e.pdf")
         _touch(tmp_path, "spec.xsd")
 
-        assert resolve_template(FORM_T4, templates_dir=tmp_path) == t4
+        assert resolve_template(FORM_T4, tax_year=_YEAR_2025, templates_dir=tmp_path) == t4
 
     def test_resolves_t4_summary_by_agency_filename(self, tmp_path: Path) -> None:
         _touch(tmp_path, "t4-fill-25e.pdf")
         t4sum = _touch(tmp_path, "t4sum-fill-25e.pdf")
 
-        assert resolve_template(FORM_T4_SUMMARY, templates_dir=tmp_path) == t4sum
+        assert (
+            resolve_template(FORM_T4_SUMMARY, tax_year=_YEAR_2025, templates_dir=tmp_path) == t4sum
+        )
 
     def test_resolves_rl1_by_agency_filename(self, tmp_path: Path) -> None:
         rl1 = _touch(tmp_path, "rl-1(2025-10)dxi.pdf")
         _touch(tmp_path, "readme.txt")
 
-        assert resolve_template(FORM_RL1, templates_dir=tmp_path) == rl1
+        assert resolve_template(FORM_RL1, tax_year=_YEAR_2025, templates_dir=tmp_path) == rl1
 
     def test_form_t4_does_not_resolve_to_the_t4_summary_file(self, tmp_path: Path) -> None:
         """The T4 pattern must not swallow the ``t4sum`` blank (own §26 rule)."""
         t4sum = _touch(tmp_path, "t4sum-fill-25e.pdf")
 
-        assert resolve_template(FORM_T4, templates_dir=tmp_path) is None
-        assert resolve_template(FORM_T4_SUMMARY, templates_dir=tmp_path) == t4sum
+        assert resolve_template(FORM_T4, tax_year=_YEAR_2025, templates_dir=tmp_path) is None
+        assert (
+            resolve_template(FORM_T4_SUMMARY, tax_year=_YEAR_2025, templates_dir=tmp_path) == t4sum
+        )
 
     def test_no_matching_file_returns_none(self, tmp_path: Path) -> None:
         _touch(tmp_path, "unrelated-document.pdf")
         _touch(tmp_path, "notes.xsd")
 
-        assert resolve_template(FORM_T4, templates_dir=tmp_path) is None
+        assert resolve_template(FORM_T4, tax_year=_YEAR_2025, templates_dir=tmp_path) is None
 
     def test_empty_directory_returns_none(self, tmp_path: Path) -> None:
-        assert resolve_template(FORM_RL1, templates_dir=tmp_path) is None
+        assert resolve_template(FORM_RL1, tax_year=_YEAR_2025, templates_dir=tmp_path) is None
 
     def test_missing_directory_returns_none(self, tmp_path: Path) -> None:
-        assert resolve_template(FORM_T4, templates_dir=tmp_path / "does-not-exist") is None
+        assert (
+            resolve_template(
+                FORM_T4, tax_year=_YEAR_2025, templates_dir=tmp_path / "does-not-exist"
+            )
+            is None
+        )
+
+    def test_prefers_the_blank_coded_for_the_tax_year(self, tmp_path: Path) -> None:
+        _touch(tmp_path, "t4-fill-25e.pdf")
+        t4_2026 = _touch(tmp_path, "t4-fill-26e.pdf")
+
+        assert resolve_template(FORM_T4, tax_year=2026, templates_dir=tmp_path) == t4_2026
+
+    def test_never_uses_a_blank_coded_for_another_year(self, tmp_path: Path) -> None:
+        _touch(tmp_path, "t4-fill-25e.pdf")
+        _touch(tmp_path, "rl-1(2025-10)dxi.pdf")
+
+        assert resolve_template(FORM_T4, tax_year=2026, templates_dir=tmp_path) is None
+        assert resolve_template(FORM_RL1, tax_year=2026, templates_dir=tmp_path) is None
+
+    def test_year_subfolder_wins_over_the_top_level(self, tmp_path: Path) -> None:
+        _touch(tmp_path, "t4-fill-26e.pdf")
+        (tmp_path / "2026").mkdir()
+        in_folder = _touch(tmp_path / "2026", "t4.pdf")
+
+        assert resolve_template(FORM_T4, tax_year=2026, templates_dir=tmp_path) == in_folder
+
+    def test_rq_year_code_selects_the_rl1_blank(self, tmp_path: Path) -> None:
+        _touch(tmp_path, "RL-1(2025-10)DXI.pdf")
+        rl1_2026 = _touch(tmp_path, "RL-1(2026-10)DXI.pdf")
+
+        assert resolve_template(FORM_RL1, tax_year=2026, templates_dir=tmp_path) == rl1_2026
 
     def test_resolution_is_case_insensitive(self, tmp_path: Path) -> None:
         t4 = _touch(tmp_path, "T4-FILL-25E.PDF")
 
-        assert resolve_template(FORM_T4, templates_dir=tmp_path) == t4
+        assert resolve_template(FORM_T4, tax_year=_YEAR_2025, templates_dir=tmp_path) == t4

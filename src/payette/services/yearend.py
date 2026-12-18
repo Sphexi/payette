@@ -35,7 +35,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from payette.db import connect, execute, fetch_all
+from payette.db import connect, execute, fetch_all, fetch_one
 from payette.engine.editions import NoEditionError, resolve
 from payette.engine.interface import QUEBEC, AnnualMaximums, EngineError, annual_maximums
 from payette.formatting import address_lines, decimal_from_text, employee_address_lines
@@ -123,6 +123,15 @@ class T4EmploymentCodeInconsistencyError(YearEndServiceError):
     employee), the slip cannot be both — refuse rather than emit a
     schema-valid-but-non-compliant slip. Names the employee number only,
     never a SIN.
+    """
+
+
+class T4PswIncomeError(YearEndServiceError):
+    """Raised when a slip's eligible PSW income (code 96) exceeds its box 14.
+
+    Code 96 is a portion of box 14, so a recompute that shrinks box 14 below the
+    stored amount leaves an invalid slip; filing is refused until the operator
+    corrects the amount. Names the employee number only.
     """
 
 
@@ -331,6 +340,23 @@ def _fisher_other_info(slip: T4Slip) -> list[OtherInfo]:
     elif slip.fisher_type == 2:
         items.append(OtherInfo(code=80, amount=slip.box_24_ei_insurable))
     return items
+
+
+def _psw_other_info(slip: T4Slip) -> list[OtherInfo]:
+    """Return the slip's Other Information code 96 pair, or none when it is zero."""
+    if slip.eligible_psw_income <= 0:
+        return []
+    return [OtherInfo(code=96, amount=slip.eligible_psw_income)]
+
+
+def _guard_psw_income(employee: Employee, slip: T4Slip) -> None:
+    """Refuse a slip whose code 96 amount exceeds its box 14 income."""
+    if slip.eligible_psw_income > slip.box_14_employment_income:
+        raise T4PswIncomeError(
+            f"Employee {employee.employee_number} has eligible personal support worker "
+            "income (Other Information code 96) greater than box 14 employment income; "
+            "code 96 is a portion of box 14 - correct the amount on the year-end view"
+        )
 
 
 def _guard_employment_code(employee: Employee, slip: T4Slip) -> None:
@@ -786,6 +812,52 @@ def set_pension_adjustment(
             )
 
 
+def set_eligible_psw_income(
+    tax_year: int,
+    employee_id: int,
+    province_of_employment: str,
+    amount: Decimal,
+    *,
+    sequence: int = 0,
+    db_path: Path | str | None = None,
+) -> None:
+    """Set one T4 slip's Other Information code 96 (eligible PSW income).
+
+    Operator-entered per slip and preserved across recomputes. The amount is a
+    portion of box 14, so it must lie between zero and the slip's box 14.
+
+    Raises:
+        ValueError: If ``amount`` is negative or exceeds the slip's box 14.
+        NoSlipsError: If no matching T4 slip exists yet.
+    """
+    if amount < 0:
+        raise ValueError("Eligible personal support worker income must not be negative")
+    with connect(db_path) as conn:
+        row = fetch_one(
+            conn,
+            "SELECT box_14_employment_income FROM t4_slip "
+            "WHERE tax_year = ? AND employee_id = ? "
+            "AND province_of_employment = ? AND sequence = ?",
+            [tax_year, employee_id, province_of_employment, sequence],
+        )
+        if row is None:
+            raise NoSlipsError(
+                f"No T4 slip for employee {employee_id} in {tax_year}; refresh the "
+                "year-end slips before entering eligible personal support worker income"
+            )
+        if amount > decimal_from_text(row["box_14_employment_income"]):
+            raise ValueError(
+                "Eligible personal support worker income (code 96) cannot exceed box 14"
+            )
+        execute(
+            conn,
+            "UPDATE t4_slip SET eligible_psw_income = ? "
+            "WHERE tax_year = ? AND employee_id = ? "
+            "AND province_of_employment = ? AND sequence = ?",
+            [str(amount), tax_year, employee_id, province_of_employment, sequence],
+        )
+
+
 def set_fisher_amounts(
     tax_year: int,
     employee_id: int,
@@ -917,7 +989,7 @@ def set_report_type(
 _T4_SLIP_COLUMNS = (
     "id, tax_year, employee_id, province_of_employment, sequence, "
     + ", ".join(T4_SLIP_BOX_FIELDS)
-    + ", fisher_gross_income, fisher_type, report_type_code, amendment_note"
+    + ", fisher_gross_income, fisher_type, eligible_psw_income, report_type_code, amendment_note"
 )
 
 
@@ -1067,6 +1139,7 @@ def assemble_t4_documents(
             for chunk in chunk_other_information(
                 other_info_by_slip.get((slip.employee_id, slip.province_of_employment), [])
                 + _fisher_other_info(slip)
+                + _psw_other_info(slip)
             )
             for info in chunk
         ]
@@ -1186,7 +1259,9 @@ def generate_t4_slips_pdf(
         The written PDF path.
     """
     slip_data, _ = assemble_t4_documents(tax_year, maximums=maximums, db_path=db_path)
-    template = resolve_template(FORM_T4, templates_dir=_operator_templates_dir(db_path))
+    template = resolve_template(
+        FORM_T4, tax_year=tax_year, templates_dir=_operator_templates_dir(db_path)
+    )
     if template is not None:
         # Primary path: fill the operator's official CRA T4 fillable PDF.
         path = write_filled(
@@ -1220,7 +1295,9 @@ def generate_t4_summary_pdf(
         The written PDF path.
     """
     _, summary_data = assemble_t4_documents(tax_year, maximums=maximums, db_path=db_path)
-    template = resolve_template(FORM_T4_SUMMARY, templates_dir=_operator_templates_dir(db_path))
+    template = resolve_template(
+        FORM_T4_SUMMARY, tax_year=tax_year, templates_dir=_operator_templates_dir(db_path)
+    )
     if template is not None:
         # Primary path: fill the operator's official CRA T4 Summary fillable PDF.
         path = write_filled(template, [t4_summary_instance(summary_data)], out_path, strip_xfa=True)
@@ -1384,6 +1461,7 @@ def _build_xml_slips(
         # Box 29 employment-code guards: box-14-blank contradiction and the
         # self-employed-fisher completeness/consistency rules (RC4120).
         _guard_employment_code(employee, slip)
+        _guard_psw_income(employee, slip)
         # Quebec box guards: CPP/QPP mutual exclusivity and QPIP province.
         _guard_quebec_boxes(employee, slip)
         # Other Information overflow: at most 6 codes ride on the primary
@@ -1394,7 +1472,7 @@ def _build_xml_slips(
         # Information (codes 78/79/80, code 17) is merged with the taxable-benefit
         # codes before chunking.
         oi_chunks = chunk_other_information(
-            other_info_by_slip.get(slip_key, []) + _fisher_other_info(slip)
+            other_info_by_slip.get(slip_key, []) + _fisher_other_info(slip) + _psw_other_info(slip)
         )
         primary = T4XmlSlip(
             account_bn=account_bn,

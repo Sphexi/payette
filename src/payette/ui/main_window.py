@@ -29,7 +29,8 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QMainWindow, QMessageBox
 
 from payette.config import get_settings
 from payette.engine import downloader
-from payette.engine.editions import get_edition
+from payette.engine.edition_index import EditionOffer
+from payette.engine.editions import get_edition, list_editions
 from payette.engine.tax_config import TAX_CONFIG_FILENAME
 from payette.logging import get_logger
 from payette.paths import KNOWN_VAULT_EXTS, LEGACY_VAULT_EXTS, VAULT_EXT, get_paths
@@ -41,7 +42,9 @@ from payette.services.tax_config_service import (
     ConfigVerificationError,
     ImportResult,
     TaxConfigAdminError,
+    bundled_edition_offers,
     fetch_config_from_repo,
+    fetch_edition_index,
     finalized_run_count,
     import_config_file,
     read_config_file,
@@ -96,6 +99,14 @@ _VAULT_OPEN_FILTER = (
 # database has been sealed, so threads tear down cleanly without hanging on a slow
 # in-flight download.
 _SHUTDOWN_WORKER_WAIT_MS = 3000
+
+
+def _fetch_edition_index_or_refusal() -> tuple[EditionOffer, ...] | ConfigVerificationError:
+    """Fetch the edition catalogue, returning a verification refusal instead of raising it."""
+    try:
+        return fetch_edition_index()
+    except ConfigVerificationError as exc:
+        return exc
 
 
 class MainWindow(QMainWindow):
@@ -318,6 +329,9 @@ class MainWindow(QMainWindow):
         self._import_tax_config_action = QAction("Import Tax Configuration File…", self)
         self._import_tax_config_action.triggered.connect(self._on_import_tax_config)
         tools_menu.addAction(self._import_tax_config_action)
+        self._tax_editions_action = QAction("Tax &Editions…", self)
+        self._tax_editions_action.triggered.connect(self._on_tax_editions)
+        tools_menu.addAction(self._tax_editions_action)
 
         help_menu = menu_bar.addMenu("&Help")
         self._help_contents_action = QAction("Payette &Help", self)
@@ -334,6 +348,7 @@ class MainWindow(QMainWindow):
         # The Help menu (About + offline Help) touches no data and is deliberately
         # excluded too, so it works even while the vault is locked.
         self._data_actions = [
+            self._tax_editions_action,
             self._employer_action,
             self._employees_action,
             self._settings_action,
@@ -732,6 +747,11 @@ class MainWindow(QMainWindow):
         _logger.info("roe_view_opened")
         self._workspace.open_panel("roe")
 
+    def _on_tax_editions(self) -> None:
+        """Open (or focus) the Tax Editions panel."""
+        _logger.info("tax_editions_opened")
+        self._workspace.open_panel("tax_editions")
+
     def _open_report(self, panel_id: str) -> None:
         """Open (or focus) a report panel and log its open event.
 
@@ -765,27 +785,24 @@ class MainWindow(QMainWindow):
         """Handle the *Download CRA Edition* menu action.
 
         Opens :class:`~payette.ui.dialogs.EditionDownloadDialog` for the operator
-        to choose an edition. If the manifest is somehow unconfigured, or the
-        chosen edition is already installed, a message is shown and no download
-        starts. Otherwise the fetch is dispatched onto a worker thread via
+        to choose among the editions whose residue ships with the app. If the
+        chosen edition is already installed, the operator is asked before anything
+        is replaced. Otherwise the fetch is dispatched onto a worker thread via
         :meth:`_start_edition_download` — the downloader never runs on the GUI
         thread.
         """
         _logger.info("cra_edition_download_requested")
-        if not downloader.CRA_CSV_MANIFEST:
-            # Defensive: the shipped manifest is populated, so this only fires if
-            # a build somehow strips it. Never attempt a download with no URLs.
-            _logger.info("cra_edition_download_manifest_not_configured")
+        offers = bundled_edition_offers()
+        if not offers:
             QMessageBox.information(
                 self,
                 _DOWNLOAD_DIALOG_TITLE,
-                "No CRA download manifest is configured, so no edition can be "
-                "downloaded. This is a build problem — please report it.",
+                "No edition can be built from raw CRA data in this version. Use "
+                "Tools → Update Tax Configuration from Repo… instead.",
             )
-            self.statusBar().showMessage("CRA edition download is not available.", 5000)
             return
 
-        dialog = EditionDownloadDialog(parent=self)
+        dialog = EditionDownloadDialog(editions=offers, parent=self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             self.statusBar().showMessage("CRA edition download cancelled.", 5000)
             return
@@ -956,14 +973,77 @@ class MainWindow(QMainWindow):
     def _on_update_tax_config_from_repo(self) -> None:
         """Handle *Tools → Update Tax Configuration from Repo…*.
 
-        Fetches a signed per-year ``tax_config.json`` from the project repo, which
+        Loads the signed catalogue of published editions (falling back to the
+        installed editions when it cannot be loaded), then fetches the chosen
+        per-year ``tax_config.json`` from the project repo, which
         is **verified against the public key bundled in the exe before it is
         trusted** — an unsigned or tampered download is refused and the
         existing tax data is left unchanged. The fetch runs off the GUI thread on a
         worker (mirroring the CRA-CSV download); registration requires an unlocked
         vault.
         """
+        self.statusBar().showMessage("Loading the published edition list…")
+        worker = Worker(_fetch_edition_index_or_refusal)
+        worker.signals.finished.connect(self._on_edition_index_ready)
+        worker.signals.error.connect(self._on_edition_index_error)
+        self._active_fetch_worker = worker
+        QThreadPool.globalInstance().start(worker)
+
+    def _on_edition_index_error(self, message: str) -> None:
+        """Fall back to the installed editions when the catalogue is unavailable."""
+        self._active_fetch_worker = None
+        _logger.warning("edition_index_unavailable", error=message)
+        known = {offer.label: offer for offer in bundled_edition_offers()}
+        if self._session.is_unlocked():
+            for e in list_editions():
+                known[e.label] = EditionOffer(e.label, e.effective_start, "installed")
+        installed = tuple(sorted(known.values(), key=lambda offer: offer.effective_start))
+        if not installed:
+            self.statusBar().clearMessage()
+            QMessageBox.warning(
+                self,
+                _UPDATE_CONFIG_TITLE,
+                f"The published edition list could not be loaded:\n{message}",
+            )
+            return
+        QMessageBox.information(
+            self,
+            _UPDATE_CONFIG_TITLE,
+            f"The published edition list could not be loaded:\n{message}\n\n"
+            "Showing the editions already installed or known to this version.",
+        )
+        self._choose_repo_edition(installed)
+
+    def _on_edition_index_ready(
+        self, offers: tuple[EditionOffer, ...] | ConfigVerificationError
+    ) -> None:
+        """Offer the editions listed in the verified catalogue."""
+        self._active_fetch_worker = None
+        if isinstance(offers, ConfigVerificationError):
+            # A catalogue that fails verification may be tampered with, so it gets no
+            # fallback list: offering the installed editions would hide the refusal.
+            _logger.error("edition_index_verification_failed", error=str(offers))
+            self.statusBar().clearMessage()
+            QMessageBox.critical(
+                self,
+                _UPDATE_CONFIG_TITLE,
+                "The published edition list failed signature verification and was "
+                f"refused:\n{offers}\n\nNo tax configuration was changed.",
+            )
+            return
+        if not offers:
+            self.statusBar().clearMessage()
+            QMessageBox.information(
+                self, _UPDATE_CONFIG_TITLE, "No tax-configuration editions are published yet."
+            )
+            return
+        self._choose_repo_edition(offers)
+
+    def _choose_repo_edition(self, offers: tuple[EditionOffer, ...]) -> None:
+        """Let the operator pick one of ``offers`` and start its verified fetch."""
+        self.statusBar().clearMessage()
         dialog = EditionDownloadDialog(
+            editions=offers,
             parent=self,
             title="Update Tax Configuration",
             intro=(

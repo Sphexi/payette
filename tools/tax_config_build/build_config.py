@@ -18,7 +18,7 @@ Usage::
 
     # …or fetch the CSVs from canada.ca first (the watch/rebuild path):
     python -m tools.tax_config_build.build_config build \
-        --label 2026-07 --effective-start 2026-07-01 --download --half jul --year 26 \
+        --label 2026-07 --effective-start 2026-07-01 --download \
         --out-dir configs/2026-07 --sign            # key from $TAX_CONFIG_SIGNING_KEY
 
     # Verify a built config against a public key (bundled key by default).
@@ -39,12 +39,19 @@ from datetime import date
 from pathlib import Path
 
 from payette.engine.downloader import (
+    DownloaderError,
     combined_checksum_for_dir,
     fetch_edition_csvs,
-    manifest_for_edition,
+    manifest_for_label,
+)
+from payette.engine.edition_index import (
+    EDITION_INDEX_FILENAME,
+    EditionOffer,
+    edition_index_to_json,
 )
 from payette.engine.tax_config import (
     TAX_CONFIG_FILENAME,
+    ResidueUnavailableError,
     TaxConfig,
     build_edition_config,
     load_tax_config,
@@ -144,12 +151,15 @@ def _obtain_csv_dir(args: argparse.Namespace, workdir: Path) -> tuple[Path, str 
         # built from an already-downloaded directory carries real provenance.
         return csv_dir, combined_checksum_for_dir(csv_dir)
     if args.download:
-        manifest = manifest_for_edition(args.half, args.year)
+        try:
+            manifest = manifest_for_label(args.label)
+        except DownloaderError as exc:
+            raise BuildError(str(exc)) from exc
         csv_dir = workdir / "csvs"
-        print(f"Fetching {len(manifest)} CRA CSVs for {args.label} ({args.half} {args.year})…")
+        print(f"Fetching {len(manifest)} CRA CSVs for {args.label}…")
         checksum = fetch_edition_csvs(csv_dir, manifest=manifest)
         return csv_dir, checksum
-    raise BuildError("Provide either --csv-dir <dir> or --download (with --half/--year).")
+    raise BuildError("Provide either --csv-dir <dir> or --download.")
 
 
 def build_config(args: argparse.Namespace, workdir: Path) -> tuple[TaxConfig, Path]:
@@ -162,14 +172,20 @@ def build_config(args: argparse.Namespace, workdir: Path) -> tuple[TaxConfig, Pa
     effective_start = date.fromisoformat(args.effective_start)
     csv_dir, checksum = _obtain_csv_dir(args, workdir)
 
-    config = build_edition_config(
-        csv_dir,
-        label=args.label,
-        effective_start=effective_start,
-        source_edition=args.source_edition or "",
-        csv_source_checksum=checksum,
-        builder="gh-action",
-    )
+    try:
+        config = build_edition_config(
+            csv_dir,
+            label=args.label,
+            effective_start=effective_start,
+            source_edition=args.source_edition or "",
+            csv_source_checksum=checksum,
+            builder="gh-action",
+        )
+    except ResidueUnavailableError as exc:
+        raise BuildError(
+            f"{exc}. Add src/payette/assets/residue/{args.label}.json (transcribed from "
+            "the edition's T4127 and TP-1015.F-V) before building."
+        ) from exc
 
     problems = validate_config_completeness(config)
     if problems and not args.allow_incomplete:
@@ -211,6 +227,58 @@ def cmd_build(args: argparse.Namespace) -> int:
             build_config(args, Path(tmp))
     else:
         build_config(args, Path("."))
+    return 0
+
+
+def write_edition_index(configs_dir: Path, key_pem: bytes | None) -> Path:
+    """Regenerate ``configs/index.json`` from every hosted config (and sign it).
+
+    When signing, every listed config must carry a signature that verifies against
+    the same key, so the signed index never advertises an edition the app would refuse.
+
+    Raises:
+        BuildError: If a hosted config's folder name disagrees with its label, or
+            (when signing) its signature is missing or invalid.
+    """
+    private_key = load_private_key_pem(key_pem) if key_pem is not None else None
+    offers: list[EditionOffer] = []
+    for config_path in sorted(configs_dir.glob(f"*/{TAX_CONFIG_FILENAME}")):
+        config = load_tax_config(config_path)
+        if config.label != config_path.parent.name:
+            raise BuildError(
+                f"{config_path} declares label {config.label!r}; refusing to index it."
+            )
+        if private_key is not None:
+            sig_path = signature_path_for(config_path)
+            if not sig_path.is_file() or not verify_bytes(
+                private_key.public_key(), config_path.read_bytes(), sig_path.read_bytes()
+            ):
+                raise BuildError(
+                    f"{config_path} has no valid signature for the signing key; refusing to "
+                    "index it."
+                )
+        offers.append(
+            EditionOffer(
+                label=config.label,
+                effective_start=config.effective_start,
+                description=config.source_edition or f"Tax configuration {config.label}",
+            )
+        )
+    index_path = configs_dir / EDITION_INDEX_FILENAME
+    index_path.write_bytes(edition_index_to_json(offers).encode("utf-8"))
+    print(f"Wrote index ({len(offers)} edition(s)) -> {index_path}")
+    if private_key is not None:
+        signature = sign_bytes(private_key, index_path.read_bytes())
+        signature_path_for(index_path).write_bytes(signature)
+        if not verify_bytes(private_key.public_key(), index_path.read_bytes(), signature):
+            raise BuildError("Self-verification of the index signature failed.")
+        print("Index signature self-verified OK.")
+    return index_path
+
+
+def cmd_index(args: argparse.Namespace) -> int:
+    """Regenerate (and optionally sign) the published edition index."""
+    write_edition_index(Path(args.configs_dir), _resolve_signing_key(args))
     return 0
 
 
@@ -378,8 +446,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument(
         "--download", action="store_true", help="Fetch the CSVs from canada.ca first."
     )
-    p_build.add_argument("--half", default="jan", choices=("jan", "jul"), help="CRA edition half.")
-    p_build.add_argument("--year", default="26", help="Two-digit year in CRA filenames.")
     p_build.add_argument("--out-dir", default=None, help="Output dir (default configs/<label>).")
     p_build.add_argument("--source-edition", default=None, help="Human-readable source citation.")
     p_build.add_argument("--sign", action="store_true", help="Sign the built config (Ed25519).")
@@ -392,6 +458,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Write even if the config is missing data a pay run needs (unsafe).",
     )
     p_build.set_defaults(func=cmd_build)
+
+    p_index = sub.add_parser("index", help="Regenerate (and sign) configs/index.json.")
+    p_index.add_argument("--configs-dir", default="configs", help="Hosted configs root.")
+    p_index.add_argument("--sign", action="store_true", help="Sign the index (Ed25519).")
+    p_index.add_argument(
+        "--key", default=None, help=f"Private-key PEM file (else ${SIGNING_KEY_ENV})."
+    )
+    p_index.set_defaults(func=cmd_index)
 
     p_verify = sub.add_parser("verify", help="Verify a config's signature.")
     p_verify.add_argument("--config", required=True, help="Path to tax_config.json.")

@@ -39,6 +39,8 @@ from payette.output.rl1 import generate_rl1_summary_pdf
 from payette.services import create_employee, save_employer
 from payette.services.payruns import insert_pay_line
 
+_YEAR_2025 = 2025
+
 TAX_YEAR = 2025
 
 _HIGH_MAX = AnnualMaximums(
@@ -179,16 +181,20 @@ def test_resolve_template_disambiguates_slip_and_summary(tmp_path: Path) -> None
     slip.write_bytes(b"%PDF-1.4\n")
     summary.write_bytes(b"%PDF-1.4\n")
 
-    assert resolve_template(FORM_RL1, templates_dir=tmp_path) == slip
-    assert resolve_template(FORM_RL1_SUMMARY, templates_dir=tmp_path) == summary
+    assert resolve_template(FORM_RL1, tax_year=_YEAR_2025, templates_dir=tmp_path) == slip
+    assert (
+        resolve_template(FORM_RL1_SUMMARY, tax_year=_YEAR_2025, templates_dir=tmp_path) == summary
+    )
 
 
 def test_resolve_template_summary_alone(tmp_path: Path) -> None:
     """Only the RLZ-1.S present: the slip form resolves to nothing, the summary to itself."""
     summary = tmp_path / "RLZ-1.S-V(2025-10)DXI.pdf"
     summary.write_bytes(b"%PDF-1.4\n")
-    assert resolve_template(FORM_RL1, templates_dir=tmp_path) is None
-    assert resolve_template(FORM_RL1_SUMMARY, templates_dir=tmp_path) == summary
+    assert resolve_template(FORM_RL1, tax_year=_YEAR_2025, templates_dir=tmp_path) is None
+    assert (
+        resolve_template(FORM_RL1_SUMMARY, tax_year=_YEAR_2025, templates_dir=tmp_path) == summary
+    )
 
 
 # ── end-to-end via the DB (facsimile fallback) ───────────────────────────────

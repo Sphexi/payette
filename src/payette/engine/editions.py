@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 from threading import Lock
@@ -54,6 +55,25 @@ class NoEditionError(EditionError):
     or before the pay date. The caller must stop rather than proceed
     with an unknown or invented edition.
     """
+
+
+class NoEditionForYearError(NoEditionError):
+    """Raised when the only editions in effect for a pay date belong to an earlier year.
+
+    An edition carries one calendar year's rates and annual maximums, so a pay date
+    is never calculated with another year's edition.
+    """
+
+    def __init__(self, pay_date: date, latest: Edition) -> None:
+        self.pay_date = pay_date
+        self.tax_year = pay_date.year
+        self.latest_label = latest.label
+        super().__init__(
+            f"No {pay_date.year} tax edition is installed for pay date "
+            f"{pay_date.isoformat()} (the latest installed edition is {latest.label}). "
+            f"Install the {pay_date.year}-01 tax configuration (Tools → Update Tax "
+            "Configuration) before running payroll for this date."
+        )
 
 
 class DuplicateEditionError(EditionError):
@@ -210,8 +230,20 @@ def _cache_key(db_path: Path | str | None, pay_date: date) -> tuple[str, str]:
     return (repr(db_path), pay_date.isoformat())
 
 
+# Callbacks run whenever an edition is registered or replaced. The engine
+# boundary registers its per-edition data cache here, because it imports this
+# module and so cannot be imported from it.
+_edition_data_hooks: list[Callable[[], None]] = []
+
+
+def on_edition_data_changed(hook: Callable[[], None]) -> None:
+    """Run ``hook`` whenever an edition's registration or on-disk data changes."""
+    if hook not in _edition_data_hooks:
+        _edition_data_hooks.append(hook)
+
+
 def clear_edition_cache() -> None:
-    """Clear the process-local resolve cache.
+    """Clear the process-local resolve cache and every edition-data cache.
 
     Called automatically by :func:`register_edition` after a successful write.
     Also exposed for tests and for any caller that mutates ``cra_edition`` out of
@@ -219,6 +251,8 @@ def clear_edition_cache() -> None:
     """
     with _resolve_cache_lock:
         _resolve_cache.clear()
+    for hook in _edition_data_hooks:
+        hook()
 
 
 def resolve(pay_date: date, *, db_path: Path | str | None = None) -> Edition:
@@ -241,6 +275,8 @@ def resolve(pay_date: date, *, db_path: Path | str | None = None) -> Edition:
     Raises:
         NoEditionError: If no edition's ``effective_start`` is on or before
             ``pay_date`` — never guess or fall back to a default.
+        NoEditionForYearError: If the best match took effect in an earlier calendar
+            year than ``pay_date``.
     """
     key = _cache_key(db_path, pay_date)
     with _resolve_cache_lock:
@@ -264,6 +300,13 @@ def resolve(pay_date: date, *, db_path: Path | str | None = None) -> Edition:
         raise NoEditionError(f"No CRA edition is in effect for pay date {pay_date.isoformat()}")
 
     edition = Edition.from_row(row)
+    if edition.effective_start.year != pay_date.year:
+        _logger.warning(
+            "cra_edition_wrong_year",
+            pay_date=pay_date.isoformat(),
+            latest_label=edition.label,
+        )
+        raise NoEditionForYearError(pay_date, edition)
     with _resolve_cache_lock:
         _resolve_cache[key] = edition
     _logger.debug(

@@ -7,7 +7,7 @@ uploads via *Internet File Transfer* / *Web Forms*:
 ``Submission → T619 (transmitter) + Return → T4 (T4Slip* + T4Summary)``. Every
 element name, nesting, and value format traces to the vendored CRA schema
 (``T619_T4.xsd`` + ``complex.xsd`` + ``simple.xsd`` +
-``t4.xsd``, edition 1.26 / 2026V4) — no invented tags. The generated
+``t4.xsd``, edition 1.27 / 2027V2) — no invented tags. The generated
 file is validated against that XSD in the test suite as an acceptance gate.
 The app only writes the file; the operator uploads it — no submission,
 no money movement.
@@ -118,6 +118,7 @@ _OTHER_INFO_ELEMENT: dict[int, str] = {
     78: "fish_gro_ern_amt",  # Fishers — gross income
     79: "fish_net_ptnr_amt",  # Fishers — net partnership amount (type-1 fisher)
     80: "fish_shr_prsn_amt",  # Fishers — shareperson amount (type-2 fisher)
+    96: "elg_prsnl_spprt_wrkr_inc_amt",  # Eligible personal support worker income
 }
 
 # RC4120 Other Information code → operator/employee-facing label (facsimile T4 PDF
@@ -134,6 +135,7 @@ OTHER_INFORMATION_LABELS: dict[int, str] = {
     78: "Fishers - Gross income",
     79: "Fishers - Net partnership amount",
     80: "Fishers - Shareperson amount",
+    96: "Eligible personal support worker income",
 }
 
 

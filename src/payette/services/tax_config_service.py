@@ -43,6 +43,12 @@ import httpx
 
 from payette.config import get_settings
 from payette.db import connect, fetch_one
+from payette.engine.edition_index import (
+    EDITION_INDEX_FILENAME,
+    EditionIndexError,
+    EditionOffer,
+    edition_index_from_json,
+)
 from payette.engine.editions import (
     Edition,
     get_edition,
@@ -53,7 +59,9 @@ from payette.engine.tax_config import (
     TAX_CONFIG_FILENAME,
     TaxConfig,
     config_from_json,
+    load_residue,
     load_tax_config,
+    residue_labels,
     validate_config_completeness,
 )
 from payette.logging import get_logger
@@ -665,6 +673,85 @@ def fetch_config_from_repo(
         replaced=already_present,
         signature_status=STATUS_VERIFIED,
     )
+
+
+def bundled_edition_offers() -> tuple[EditionOffer, ...]:
+    """Return the editions whose transcribed residue ships with the app, oldest first.
+
+    Only these can be installed from raw CRA CSVs; any other edition needs its signed
+    tax configuration.
+    """
+    offers = []
+    for label in residue_labels():
+        residue = load_residue(label)
+        offers.append(
+            EditionOffer(
+                label=label,
+                effective_start=residue.effective_start,
+                description=residue.source_edition or f"CRA edition {label}",
+            )
+        )
+    return tuple(sorted(offers, key=lambda o: (o.effective_start, o.label)))
+
+
+def fetch_edition_index(
+    *,
+    base_url: str = DEFAULT_CONFIG_REPO_BASE_URL,
+    client: httpx.Client | None = None,
+    timeout_seconds: float = 30.0,
+    public_key: Ed25519PublicKey | None = None,
+) -> tuple[EditionOffer, ...]:
+    """Fetch the signed catalogue of published editions and return its entries.
+
+    The index is untrusted network input: it is parsed only after its detached
+    signature verifies against the bundled key.
+
+    Raises:
+        ConfigFetchError: The index or its signature could not be fetched.
+        ConfigVerificationError: The signature is missing or invalid, or no trusted
+            key is available.
+        ConfigImportError: The verified index is malformed.
+    """
+    index_url = f"{base_url.rstrip('/')}/{EDITION_INDEX_FILENAME}"
+    owns_client = client is None
+    http = (
+        client
+        if client is not None
+        else httpx.Client(timeout=timeout_seconds, follow_redirects=True)
+    )
+    try:
+        index_bytes = _fetch_bytes(
+            http,
+            index_url,
+            not_found=ConfigFetchError("No edition catalogue has been published yet."),
+        )
+        signature = _fetch_bytes(
+            http,
+            index_url + SIGNATURE_SUFFIX,
+            not_found=ConfigVerificationError(
+                "The published edition catalogue is not signed; refusing to use it."
+            ),
+        )
+    finally:
+        if owns_client:
+            http.close()
+
+    key = public_key if public_key is not None else load_bundled_public_key()
+    if key is None:
+        raise ConfigVerificationError(
+            "Cannot verify the edition catalogue: the trusted signing key is not "
+            "available in this build."
+        )
+    if not verify_detached(index_bytes, signature, public_key=key):
+        raise ConfigVerificationError(
+            "The published edition catalogue failed signature verification and was rejected."
+        )
+    try:
+        offers = edition_index_from_json(index_bytes.decode("utf-8"))
+    except (EditionIndexError, UnicodeDecodeError) as exc:
+        raise ConfigImportError(f"The published edition catalogue is invalid: {exc}") from exc
+    _logger.info("edition_index_fetched", count=len(offers))
+    return offers
 
 
 def _fetch_bytes(client: httpx.Client, url: str, *, not_found: TaxConfigAdminError) -> bytes:

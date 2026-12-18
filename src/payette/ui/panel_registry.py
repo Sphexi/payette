@@ -26,6 +26,7 @@ from payette.ui.views import (
     RoeView,
     RqRemittanceView,
     T4AView,
+    TaxEditionsView,
     YearEndView,
 )
 from payette.ui.views.reports import (
@@ -57,6 +58,7 @@ ALL_PANEL_CLASSES: tuple[type[WorkspacePanel], ...] = (
     T4AView,
     RoeView,
     ImportBatchesDialog,
+    TaxEditionsView,
     # Converted report panels — the reporting catalogue.
     RosterReportDialog,
     EmployeeDetailReportDialog,
@@ -110,6 +112,10 @@ WINDOWS_MENU_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Imports",
         (("import_batches", "Import Batches"),),
+    ),
+    (
+        "Tools",
+        (("tax_editions", "Tax Editions"),),
     ),
     (
         "Reports",

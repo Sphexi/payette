@@ -44,6 +44,7 @@ from payette.services.yearend import (
     compute_t4_slips,
     refresh_t4_slips,
     resolve_maximums,
+    set_eligible_psw_income,
     set_pension_adjustment,
 )
 
@@ -1107,3 +1108,122 @@ def test_qc_slip_validates_against_cra_xsd(initialized_db: Path) -> None:
     assert b"<empt_prov_cd>QC</empt_prov_cd>" in xml_bytes
     # CPP boxes are absent on a QC slip (mutually exclusive with QPP).
     assert b"<cpp_cntrb_amt>" not in xml_bytes
+
+
+QPIP_MAX_INSURABLE_2026 = Decimal("103000.00")
+
+
+def test_qc_slip_box_56_at_six_digit_qpip_maximum_validates_against_cra_xsd(
+    initialized_db: Path,
+) -> None:
+    """Acceptance gate: box 56 at a QPIP maximum of $100,000 or more stays schema-valid."""
+    xmlschema = pytest.importorskip("xmlschema")
+    schema_path = Path("docs/cra-schema/T619_T4.xsd")
+    if not schema_path.is_file():
+        pytest.skip("CRA schema not vendored in docs/cra-schema/")
+
+    emp = _make_employee("E001", "046454286")
+    _insert_run(
+        initialized_db,
+        emp,
+        [
+            {
+                "province_of_employment": "QC",
+                "gross": Decimal("120000.00"),
+                "qpip": Decimal("442.90"),
+            }
+        ],
+        pay_date=date(TAX_YEAR, 6, 30),
+    )
+    save_employer(_employer_with_filing_info(), db_path=initialized_db)
+    maximums = AnnualMaximums(
+        ympe=Decimal("74600.00"),
+        cpp_basic_exemption=Decimal("3500.00"),
+        yampe=Decimal("85000.00"),
+        ei_max_insurable=Decimal("65700.00"),
+        qpip_max_insurable=QPIP_MAX_INSURABLE_2026,
+    )
+
+    from payette.output.t4_xml import t4_xml_string
+
+    return_data = assemble_t4_xml(TAX_YEAR, maximums=maximums, db_path=initialized_db)
+    xml_bytes = t4_xml_string(return_data)
+
+    xmlschema.XMLSchema(str(schema_path)).validate(xml_bytes)  # the gate
+    assert b"<prov_insu_ern_amt>103000.00</prov_insu_ern_amt>" in xml_bytes
+
+
+PSW_INCOME = Decimal("1200.00")
+
+
+def _seed_psw_slip(db: Path) -> int:
+    emp = _make_employee("E001", "046454286")
+    _insert_run(db, emp, [{}], pay_date=date(TAX_YEAR, 1, 31))
+    save_employer(_employer_with_filing_info(), db_path=db)
+    refresh_t4_slips(TAX_YEAR, maximums=_HIGH_MAX, db_path=db)
+    return emp
+
+
+def test_psw_income_code_96_validates_preserves_and_emits(initialized_db: Path) -> None:
+    """Code 96 is bounded by box 14, survives recompute, and emits schema-valid XML."""
+    xmlschema = pytest.importorskip("xmlschema")
+    schema_path = Path("docs/cra-schema/T619_T4.xsd")
+    if not schema_path.is_file():
+        pytest.skip("CRA schema not vendored in docs/cra-schema/")
+    from payette.output.t4_xml import t4_xml_string
+
+    emp = _seed_psw_slip(initialized_db)
+    box_14 = list_t4_slips(TAX_YEAR, db_path=initialized_db)[0].box_14_employment_income
+
+    with pytest.raises(ValueError, match="cannot exceed box 14"):
+        set_eligible_psw_income(
+            TAX_YEAR, emp, "ON", box_14 + Decimal("0.01"), db_path=initialized_db
+        )
+    with pytest.raises(ValueError, match="negative"):
+        set_eligible_psw_income(TAX_YEAR, emp, "ON", Decimal("-1"), db_path=initialized_db)
+
+    set_eligible_psw_income(TAX_YEAR, emp, "ON", PSW_INCOME, db_path=initialized_db)
+    refresh_t4_slips(TAX_YEAR, maximums=_HIGH_MAX, db_path=initialized_db)
+    assert list_t4_slips(TAX_YEAR, db_path=initialized_db)[0].eligible_psw_income == PSW_INCOME
+
+    return_data = assemble_t4_xml(TAX_YEAR, maximums=_HIGH_MAX, db_path=initialized_db)
+    xml_bytes = t4_xml_string(return_data)
+    xmlschema.XMLSchema(str(schema_path)).validate(xml_bytes)
+    assert b"<elg_prsnl_spprt_wrkr_inc_amt>1200.00</elg_prsnl_spprt_wrkr_inc_amt>" in xml_bytes
+
+
+def test_psw_income_with_six_other_codes_spills_to_continuation_slip(
+    initialized_db: Path,
+) -> None:
+    """Code 96 counts toward the six-code limit: six benefits plus code 96 is two slips."""
+    emp = _seed_psw_slip(initialized_db)
+    set_eligible_psw_income(TAX_YEAR, emp, "ON", PSW_INCOME, db_path=initialized_db)
+    with connect(initialized_db) as conn:
+        line_id = conn.execute("SELECT id FROM pay_line").fetchone()[0]
+        conn.execute("BEGIN")
+        for code in (30, 31, 32, 34, 40, 42):
+            execute(
+                conn,
+                "INSERT INTO pay_benefit "
+                "(pay_line_id, benefit_type, amount, oi_code, in_box14, pensionable, insurable) "
+                "VALUES (?, 'automobile', '10.00', ?, 0, 0, 0)",
+                (line_id, code),
+            )
+        conn.execute("COMMIT")
+
+    return_data = assemble_t4_xml(TAX_YEAR, maximums=_HIGH_MAX, db_path=initialized_db)
+
+    assert len(return_data.slips) == 2
+    assert [info.code for info in return_data.slips[1].other_information] == [96]
+
+
+def test_psw_income_above_shrunken_box_14_refuses_assembly(initialized_db: Path) -> None:
+    """A stored code 96 that now exceeds box 14 is refused, never emitted."""
+    from payette.services.yearend import T4PswIncomeError
+
+    _seed_psw_slip(initialized_db)
+    with connect(initialized_db) as conn:
+        execute(conn, "UPDATE t4_slip SET eligible_psw_income = '999999.00'", [])
+
+    with pytest.raises(T4PswIncomeError):
+        assemble_t4_xml(TAX_YEAR, maximums=_HIGH_MAX, db_path=initialized_db)

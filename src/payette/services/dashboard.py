@@ -182,6 +182,8 @@ class CraDataStatus:
             carries a valid project Ed25519 signature (a repo fetch or a signed
             disk import), ``"unverified"`` for a locally-built or unsigned config,
             or ``None`` when no edition is in effect.
+        pending_label: The earliest installed edition not yet in effect, or ``None``.
+        pending_effective_start: Effective date of the pending edition, or ``None``.
     """
 
     installed_count: int
@@ -190,6 +192,8 @@ class CraDataStatus:
     active_downloaded_at: datetime | None
     latest_label: str | None
     active_signature_status: str | None = None
+    pending_label: str | None = None
+    pending_effective_start: date | None = None
 
     @property
     def has_data(self) -> bool:
@@ -384,6 +388,8 @@ def _cra_status(today: date, db_path: Path | str | None) -> CraDataStatus:
     """CRA edition freshness: installed editions and the one in effect today."""
     editions = list_editions(db_path=db_path)
     latest_label = editions[-1].label if editions else None
+    upcoming = [e for e in editions if e.effective_start > today]
+    pending = min(upcoming, key=lambda e: e.effective_start) if upcoming else None
     try:
         active = resolve(today, db_path=db_path)
     except NoEditionError:
@@ -393,6 +399,8 @@ def _cra_status(today: date, db_path: Path | str | None) -> CraDataStatus:
             active_effective_start=None,
             active_downloaded_at=None,
             latest_label=latest_label,
+            pending_label=pending.label if pending else None,
+            pending_effective_start=pending.effective_start if pending else None,
         )
     return CraDataStatus(
         installed_count=len(editions),
@@ -401,6 +409,8 @@ def _cra_status(today: date, db_path: Path | str | None) -> CraDataStatus:
         active_downloaded_at=active.downloaded_at,
         latest_label=latest_label,
         active_signature_status=edition_signature_status_for_label(active.label),
+        pending_label=pending.label if pending else None,
+        pending_effective_start=pending.effective_start if pending else None,
     )
 
 

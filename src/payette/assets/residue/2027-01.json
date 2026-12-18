@@ -1,0 +1,185 @@
+{
+  "label": "2027-01",
+  "effective_start": "2027-01-01",
+  "source_edition": "T4127 124th ed. / TP-1015.F-V (2027-01) - derived, not an official CRA/RQ product",
+  "formula_constants": {
+    "bpaf": {
+      "max": {
+        "value": "16879",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "min": {
+        "value": "15214",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "clawback_start": {
+        "value": "186157",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "clawback_end": {
+        "value": "265203",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "clawback_amount": {
+        "value": "1665",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      },
+      "clawback_range": {
+        "value": "79046",
+        "cite": "T4127 124th ed., p.9 (BPAF dynamic formula)"
+      }
+    },
+    "bpamb": {
+      "max": {
+        "value": "15780",
+        "cite": "T4127 124th ed., p.9 (BPAMB)"
+      },
+      "clawback_start": {
+        "value": "200000",
+        "cite": "T4127 124th ed., p.9 (BPAMB)"
+      },
+      "clawback_end": {
+        "value": "400000",
+        "cite": "T4127 124th ed., p.9 (BPAMB)"
+      }
+    },
+    "ontario_health_premium_tiers": [
+      {
+        "upper": "20000",
+        "base": "0",
+        "rate": "0",
+        "cap": "0",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": "36000",
+        "base": "0",
+        "rate": "0.06",
+        "cap": "300",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": "48000",
+        "base": "300",
+        "rate": "0.06",
+        "cap": "450",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": "72000",
+        "base": "450",
+        "rate": "0.25",
+        "cap": "600",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": "200000",
+        "base": "600",
+        "rate": "0.25",
+        "cap": "750",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      },
+      {
+        "upper": null,
+        "base": "750",
+        "rate": "0.25",
+        "cap": "900",
+        "cite": "T4127 124th ed., p.21, Step 5 Ontario (V2)"
+      }
+    ],
+    "bc_tax_reduction": {
+      "low": {
+        "value": "25570",
+        "cite": "T4127 124th ed., p.20, Step 5 British Columbia"
+      },
+      "high": {
+        "value": "44952",
+        "cite": "T4127 124th ed., p.20, Step 5 British Columbia"
+      },
+      "rate": {
+        "value": "0.0356",
+        "cite": "T4127 124th ed., p.20, Step 5 British Columbia"
+      }
+    },
+    "alberta_k5p": {
+      "threshold": {
+        "value": "4993.92",
+        "cite": "T4127 124th ed., p.20, Step 5 Alberta (K5P)"
+      },
+      "rate": {
+        "value": "0.25",
+        "cite": "T4127 124th ed., p.20, Step 5 Alberta (K5P)"
+      }
+    },
+    "yukon_k4p": {
+      "rate": {
+        "value": "0.064",
+        "cite": "T4127 124th ed., p.22, Yukon Canada Employment Amount credit (K4P rate)"
+      }
+    },
+    "ontario_tax_reduction_per_dependant": {
+      "value": "566",
+      "cite": "T4127 124th ed., p.22, Ontario tax reduction (per-dependant amount)"
+    },
+    "employer_ei_multiplier": {
+      "value": "1.4",
+      "cite": "CRA employer guide (EI 1.4x rule)"
+    }
+  },
+  "quebec": {
+    "brackets": [
+      {
+        "threshold": "0",
+        "rate": "0.14",
+        "constant": "0",
+        "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+      },
+      {
+        "threshold": "56055",
+        "rate": "0.19",
+        "constant": "2802",
+        "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+      },
+      {
+        "threshold": "112105",
+        "rate": "0.24",
+        "constant": "8408",
+        "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+      },
+      {
+        "threshold": "136410",
+        "rate": "0.2575",
+        "constant": "10795",
+        "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+      }
+    ],
+    "basic_personal_amount": {
+      "value": "19549",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.5"
+    },
+    "credit_rate": {
+      "value": "0.14",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.14 (0.14 × E)"
+    },
+    "worker_deduction_rate": {
+      "value": "0.06",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.12 (factor H)"
+    },
+    "worker_deduction_annual_max": {
+      "value": "1495",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.6"
+    },
+    "federal_abatement": {
+      "value": "0.165",
+      "cite": "T4127 124th ed., p.33, Table 8.2 (QC abatement)"
+    },
+    "ftq_rate": {
+      "value": "0.15",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.14 (FTQ credit)"
+    },
+    "fondaction_rate": {
+      "value": "0.15",
+      "cite": "Revenu Québec TP-1015.F-V (2027-01), p.14 (Fondaction credit)"
+    }
+  }
+}

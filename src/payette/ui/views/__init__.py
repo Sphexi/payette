@@ -13,6 +13,7 @@ from payette.ui.views.remittance_view import RemittanceView
 from payette.ui.views.roe_view import RoeView
 from payette.ui.views.rq_remittance_view import RqRemittanceView
 from payette.ui.views.t4a_view import T4AView
+from payette.ui.views.tax_editions_view import TaxEditionsView
 from payette.ui.views.yearend_view import YearEndView
 
 __all__ = [
@@ -21,5 +22,6 @@ __all__ = [
     "RoeView",
     "RqRemittanceView",
     "T4AView",
+    "TaxEditionsView",
     "YearEndView",
 ]

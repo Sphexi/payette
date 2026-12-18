@@ -29,6 +29,7 @@ from payette.engine.editions import (
     Edition,
     InvalidEditionLabelError,
     NoEditionError,
+    NoEditionForYearError,
     clear_edition_cache,
     get_edition,
     list_editions,
@@ -191,6 +192,32 @@ class TestResolve:
         second = resolve(date(2026, 12, 15), db_path=db_path)
 
         assert second.label == "2026-10"
+
+
+class TestResolveTaxYearGuard:
+    """An edition never covers a pay date in a later calendar year."""
+
+    def test_next_year_pay_date_with_only_prior_year_editions_is_refused(
+        self, db_path: Path
+    ) -> None:
+        _seed_two_editions(db_path)
+
+        with pytest.raises(NoEditionForYearError, match="2027-01"):
+            resolve(date(2027, 1, 1), db_path=db_path)
+
+    def test_next_year_edition_covers_its_own_first_pay_date(self, db_path: Path) -> None:
+        _seed_two_editions(db_path)
+        next_year = register_edition("2027-01", date(2027, 1, 1), db_path=db_path)
+
+        assert resolve(date(2027, 1, 1), db_path=db_path) == next_year
+
+    def test_next_year_edition_installed_early_leaves_december_on_current_year(
+        self, db_path: Path
+    ) -> None:
+        _jan, jul = _seed_two_editions(db_path)
+        register_edition("2027-01", date(2027, 1, 1), db_path=db_path)
+
+        assert resolve(date(2026, 12, 31), db_path=db_path) == jul
 
 
 class TestListEditions:

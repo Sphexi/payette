@@ -19,12 +19,16 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from payette.engine.tax_config import (
     _REQUIRED_QUEBEC_RESIDUE,
     _REQUIRED_RESIDUE,
     CONFIG_KEY_INVENTORY,
     PROVENANCE_ONLY_CONFIG_KEYS,
     assemble_tax_config,
+    load_residue,
+    residue_labels,
 )
 from payette.engine.vendor.payroll_calc.data.schema import CraData
 
@@ -91,3 +95,18 @@ def test_every_inventory_key_resolves_in_a_config() -> None:
     assert not unresolved, (
         f"CONFIG_KEY_INVENTORY lists keys a freshly-assembled config does not produce: {unresolved}"
     )
+
+
+@pytest.mark.parametrize("label", residue_labels())
+def test_every_bundled_residue_carries_every_inventory_key(label: str) -> None:
+    """Each edition's residue file supplies every inventoried key, cited."""
+    residue = load_residue(label)
+    sections = {"formula_constants": residue.formula_constants, "quebec": residue.quebec}
+
+    unresolved = [
+        key
+        for key in CONFIG_KEY_INVENTORY
+        if key.partition(".")[2] not in sections.get(key.partition(".")[0], {})
+    ]
+
+    assert not unresolved, f"residue {label} is missing inventory keys: {unresolved}"

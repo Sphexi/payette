@@ -12,3 +12,4 @@
 *.ico binary
 *.sig binary
 configs/**/tax_config.json -text
+configs/index.json -text

@@ -19,7 +19,12 @@ from pytestqt.qtbot import QtBot
 
 from payette.db import gate
 from payette.engine.editions import Edition, get_edition
-from payette.engine.tax_config import TAX_CONFIG_FILENAME, assemble_tax_config, write_tax_config
+from payette.engine.tax_config import (
+    TAX_CONFIG_FILENAME,
+    assemble_tax_config,
+    load_residue,
+    write_tax_config,
+)
 from payette.engine.vendor.payroll_calc.data.schema import CraData
 from payette.paths import AppPaths, ensure_app_dirs
 from payette.security import VaultSession
@@ -27,6 +32,8 @@ from payette.security.config_signing import STATUS_VERIFIED, signature_path_for
 from payette.services.tax_config_service import ImportResult, register_from_disk
 from payette.ui import main_window as mw
 from payette.ui.main_window import MainWindow
+
+_RESIDUE_2026_01 = load_residue("2026-01")
 
 _PASSWORD = "a strong enough passphrase"
 
@@ -55,7 +62,9 @@ def _write_config_on_disk(
     """Write an edition directory with a tax_config.json (and optionally a CSV)."""
     edition_dir = cra_data_dir / label
     edition_dir.mkdir(parents=True, exist_ok=True)
-    config = assemble_tax_config(CraData(), label=label, effective_start=effective_start)
+    config = assemble_tax_config(
+        CraData(), residue=_RESIDUE_2026_01, label=label, effective_start=effective_start
+    )
     write_tax_config(config, edition_dir / TAX_CONFIG_FILENAME)
     if with_csv:
         (edition_dir / "ei-01-26e.csv").write_bytes(b"placeholder")
@@ -95,7 +104,10 @@ def test_import_action_registers_and_warns_on_missing_data(
     # fail on a pay run, so the import warns and lists what is missing.
     src = tmp_path / "2026-07.json"
     write_tax_config(
-        assemble_tax_config(CraData(), label="2026-07", effective_start=date(2026, 7, 1)), src
+        assemble_tax_config(
+            CraData(), residue=_RESIDUE_2026_01, label="2026-07", effective_start=date(2026, 7, 1)
+        ),
+        src,
     )
 
     monkeypatch.setattr(
@@ -160,7 +172,10 @@ def test_import_with_invalid_signature_shows_refusal_and_registers_nothing(
     window, paths = unlocked
     src = tmp_path / "2026-07.json"
     write_tax_config(
-        assemble_tax_config(CraData(), label="2026-07", effective_start=date(2026, 7, 1)), src
+        assemble_tax_config(
+            CraData(), residue=_RESIDUE_2026_01, label="2026-07", effective_start=date(2026, 7, 1)
+        ),
+        src,
     )
     # A sibling signature that cannot verify against the bundled key (tampered).
     signature_path_for(src).write_bytes(b"\x00" * 64)
@@ -242,7 +257,7 @@ def test_download_of_registered_edition_offers_overwrite(
     monkeypatch.setattr(
         mw,
         "EditionDownloadDialog",
-        lambda parent=None: _FakeDownloadDialog("2026-01", date(2026, 1, 1)),
+        lambda **_k: _FakeDownloadDialog("2026-01", date(2026, 1, 1)),
     )
     monkeypatch.setattr(
         QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes)

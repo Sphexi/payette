@@ -12,27 +12,13 @@ from tools.tax_config_build import pdf_propose
 
 from payette.engine import downloader
 from payette.engine import tax_config as tc
-from payette.engine.downloader import ManifestEntry, manifest_for_edition
+from payette.engine.downloader import ManifestEntry
+from payette.engine.edition_index import edition_index_from_json
 from payette.engine.vendor.payroll_calc.data.schema import CraData
 from payette.security import config_signing as cs
 
 
-# --- manifest_for_edition / fetch_edition_csvs -----------------------------
-def test_manifest_for_edition_jan_matches_default() -> None:
-    assert manifest_for_edition("jan", "26") == downloader.CRA_CSV_MANIFEST
-
-
-def test_manifest_for_edition_jul_uses_jul_base() -> None:
-    jul = manifest_for_edition("jul", "26")
-    assert len(jul) == 21
-    assert all("t4127-jul" in entry.url for entry in jul)
-
-
-def test_manifest_for_edition_rejects_bad_half() -> None:
-    with pytest.raises(downloader.DownloaderError):
-        manifest_for_edition("spring", "26")
-
-
+# --- fetch_edition_csvs ----------------------------------------------------
 def test_fetch_edition_csvs_writes_files_and_checksum(tmp_path: Path) -> None:
     manifest = (
         ManifestEntry(filename="a.csv", url="https://x.test/a.csv"),
@@ -283,3 +269,55 @@ def test_validate_fails_on_mismatch(monkeypatch: pytest.MonkeyPatch, tmp_path: P
 def test_validate_missing_edition_dir_errors(tmp_path: Path) -> None:
     rc = bc.main(["validate", "--edition-dir", str(tmp_path / "nope")])
     assert rc == 2  # BuildError
+
+
+def test_index_lists_every_hosted_config_and_signs_it(tmp_path: Path) -> None:
+    priv, pub = cs.generate_keypair()
+    edition_dir = tmp_path / "2026-01"
+    edition_dir.mkdir()
+    config_path = edition_dir / tc.TAX_CONFIG_FILENAME
+    tc.write_tax_config(
+        tc.assemble_tax_config(CraData(), label="2026-01", effective_start=date(2026, 1, 1)),
+        config_path,
+    )
+    cs.signature_path_for(config_path).write_bytes(cs.sign_bytes(priv, config_path.read_bytes()))
+
+    index_path = bc.write_edition_index(tmp_path, cs.private_key_to_pem(priv))
+
+    offers = edition_index_from_json(index_path.read_text(encoding="utf-8"))
+    assert [o.label for o in offers] == ["2026-01"]
+    assert cs.verify_detached(
+        index_path.read_bytes(), cs.signature_path_for(index_path).read_bytes(), public_key=pub
+    )
+
+
+def test_signed_index_refuses_a_config_without_a_valid_signature(tmp_path: Path) -> None:
+    priv, _ = cs.generate_keypair()
+    edition_dir = tmp_path / "2026-01"
+    edition_dir.mkdir()
+    tc.write_tax_config(
+        tc.assemble_tax_config(CraData(), label="2026-01", effective_start=date(2026, 1, 1)),
+        edition_dir / tc.TAX_CONFIG_FILENAME,
+    )
+
+    with pytest.raises(bc.BuildError, match="no valid signature"):
+        bc.write_edition_index(tmp_path, cs.private_key_to_pem(priv))
+
+
+def test_build_refuses_a_label_with_no_bundled_residue(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    args = bc.build_parser().parse_args(
+        ["build", "--label", "2099-01", "--effective-start", "2099-01-01", "--csv-dir", "."]
+    )
+    monkeypatch.setattr(bc, "_obtain_csv_dir", lambda *_a: (tmp_path, None))
+    monkeypatch.setattr(
+        bc,
+        "build_edition_config",
+        lambda _dir, **k: tc.assemble_tax_config(
+            CraData(), label=k["label"], effective_start=k["effective_start"]
+        ),
+    )
+
+    with pytest.raises(bc.BuildError, match="2099-01"):
+        bc.build_config(args, tmp_path)

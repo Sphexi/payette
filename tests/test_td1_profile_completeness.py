@@ -171,7 +171,7 @@ def _req(**overrides: object) -> DeductionRequest:
     return DeductionRequest(**base)  # type: ignore[arg-type]
 
 
-_CONSTANTS = default_formula_constants()
+_CONSTANTS = default_formula_constants("2026-01")
 
 
 def test_ontario_y_zero_for_non_ontario_or_no_dependants() -> None:

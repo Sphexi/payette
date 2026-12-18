@@ -254,3 +254,29 @@ def test_reopen_draft_restores_inputs_and_finalizes(
 
     dialog.finalize_button.click()
     assert get_run(run_id, db_path=initialized_db).status == "finalized"
+
+
+def test_pay_date_in_a_year_with_no_edition_warns_and_blocks_compute(
+    qtbot: QtBot, initialized_db: Path, edition: Edition
+) -> None:
+    dialog = PayRunDialog(db_path=initialized_db)
+    qtbot.addWidget(dialog)
+
+    dialog.pay_date_edit.setDate(QDate(2027, 1, 15))
+
+    assert dialog.edition_warning.isVisibleTo(dialog)
+    assert "2027" in dialog.edition_warning.text()
+    assert not dialog.compute_button.isEnabled()
+
+
+def test_pay_date_moved_back_into_a_covered_year_reenables_compute(
+    qtbot: QtBot, initialized_db: Path, edition: Edition
+) -> None:
+    dialog = PayRunDialog(db_path=initialized_db)
+    qtbot.addWidget(dialog)
+    dialog.pay_date_edit.setDate(QDate(2027, 1, 15))
+
+    dialog.pay_date_edit.setDate(QDate(2026, 12, 15))
+
+    assert not dialog.edition_warning.isVisibleTo(dialog)
+    assert dialog.compute_button.isEnabled()

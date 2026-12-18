@@ -47,16 +47,19 @@ from threading import Lock
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from payette.config import get_settings
-from payette.engine.editions import Edition
+from payette.engine.editions import Edition, on_edition_data_changed
 from payette.engine.quebec.calculator import calculate_quebec
-from payette.engine.quebec.params import QuebecTaxParams, resolve_quebec_tax_params
+from payette.engine.quebec.params import QuebecTaxParams
 from payette.engine.tax_config import TAX_CONFIG_FILENAME as _TAX_CONFIG_FILENAME
 from payette.engine.tax_config import (
     FormulaConstants,
+    ResidueUnavailableError,
     TaxConfig,
     default_formula_constants,
+    default_quebec_params,
     formula_constants_from_config,
     quebec_params_from_config,
+    residue_labels,
 )
 from payette.engine.tax_config import (
     cra_data_from_config as _cra_data_from_config,
@@ -408,12 +411,14 @@ _cra_cache_lock = Lock()
 def clear_cra_cache() -> None:
     """Clear the process-local resolved-edition cache.
 
-    Exposed for tests and for any caller that changes an edition's on-disk data
-    out of band (which should never happen in production — editions are
-    immutable). Safe to call at any time.
+    Runs on every edition registration (an operator can replace an installed
+    edition's config or CSVs); safe to call at any time.
     """
     with _cra_cache_lock:
         _cra_cache.clear()
+
+
+on_edition_data_changed(clear_cra_cache)
 
 
 def _load_edition_bundle(edition: Edition, cra_data_dir: Path) -> _EditionBundle:
@@ -478,14 +483,19 @@ def _load_edition_bundle(edition: Edition, cra_data_dir: Path) -> _EditionBundle
 
     # Residue: a usable config supplies its own residue (a present-but-
     # incomplete residue raises rather than silently defaulting); a CSV-only
-    # or corrupt-config edition falls back to the cited defaults so it stays
-    # penny-for-penny with the config path.
-    if config is not None:
-        constants = formula_constants_from_config(config)
-        quebec = quebec_params_from_config(config)
-    else:
-        constants = default_formula_constants()
-        quebec = None
+    # or corrupt-config edition falls back to the residue bundled for its own
+    # label, and is refused when there is none.
+    try:
+        constants = (
+            formula_constants_from_config(config)
+            if config is not None
+            else default_formula_constants(edition.label)
+        )
+    except ResidueUnavailableError as exc:
+        raise EditionDataMissingError(str(exc)) from exc
+    quebec = quebec_params_from_config(config) if config is not None else None
+    if quebec is None and edition.label in residue_labels():
+        quebec = default_quebec_params(edition.label)
 
     bundle = _EditionBundle(cra=cra, constants=constants, quebec=quebec)
     with _cra_cache_lock:
@@ -707,11 +717,12 @@ def _calculate_quebec(
             "QPIP, or federal tables the Quebec engine needs; re-download the edition"
         )
 
-    qc_params = (
-        bundle.quebec
-        if bundle.quebec is not None
-        else resolve_quebec_tax_params(edition.effective_start)
-    )
+    qc_params = bundle.quebec
+    if qc_params is None:
+        raise EditionDataMissingError(
+            f"Edition {edition.label!r} carries no Quebec income-tax parameters; "
+            f"import the signed tax configuration for {edition.label}"
+        )
     gross = req.gross_pay
     result = calculate_quebec(
         P=req.pay_period,

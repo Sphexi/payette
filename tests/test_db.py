@@ -311,3 +311,30 @@ class TestT4SlipPerProvinceIdentity:
         with connect(db_path) as conn:
             count = fetch_one(conn, "SELECT COUNT(*) AS n FROM t4_slip")["n"]
             assert count == 2
+
+
+class TestPswIncomeMigration:
+    """Migration 0002 adds ``t4_slip.eligible_psw_income``."""
+
+    @staticmethod
+    def _columns(db_path: Path) -> set[str]:
+        with connect(db_path) as conn:
+            return {str(row["name"]) for row in fetch_all(conn, "PRAGMA table_info(t4_slip)")}
+
+    def test_fresh_database_has_the_column(self, db_path: Path) -> None:
+        init_db(db_path)
+
+        assert "eligible_psw_income" in self._columns(db_path)
+
+    def test_version_1_database_upgrades_and_keeps_rows(self, db_path: Path) -> None:
+        with connect(db_path) as conn:
+            run_migrations(conn)
+            conn.execute("ALTER TABLE t4_slip DROP COLUMN eligible_psw_income")
+            conn.execute("DELETE FROM schema_migrations WHERE version = 2")
+        assert "eligible_psw_income" not in self._columns(db_path)
+
+        with connect(db_path) as conn:
+            applied = run_migrations(conn)
+
+        assert applied == [2]
+        assert "eligible_psw_income" in self._columns(db_path)

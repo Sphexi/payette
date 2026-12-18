@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from payette.engine import interface
+from payette.engine import interface, tax_config
 from payette.engine.editions import Edition
 from payette.engine.interface import (
     DeductionRequest,
@@ -169,7 +169,7 @@ def _calc_on(root: Path, gross: Decimal = Decimal("2500")) -> interface.Deductio
 
 def test_default_residue_locks_pre_refactor_2026_values() -> None:
     """The threaded defaults equal the deleted in-code literals (penny-for-penny)."""
-    fc = default_formula_constants()
+    fc = default_formula_constants("2026-01")
     assert fc.bc_reduction_low == Decimal("25570")
     assert fc.bc_reduction_high == Decimal("41722")
     assert fc.bc_reduction_rate == Decimal("0.0356")
@@ -194,12 +194,12 @@ def test_default_residue_locks_pre_refactor_2026_values() -> None:
 def test_config_seed_residue_equals_default() -> None:
     """A freshly assembled config parses to exactly the cited default residue (no drift)."""
     config = assemble_tax_config(_on_cra(), label="2026-01", effective_start=_EFFECTIVE)
-    assert formula_constants_from_config(config) == default_formula_constants()
+    assert formula_constants_from_config(config) == default_formula_constants("2026-01")
 
 
 def test_to_vendor_residue_carries_all_values() -> None:
     """``to_vendor_residue`` injects the edition R1 and forwards every residue value."""
-    fc = default_formula_constants()
+    fc = default_formula_constants("2026-01")
     residue = fc.to_vendor_residue(federal_lowest_rate=Decimal("0.14"))
     assert residue.federal_lowest_rate == Decimal("0.14")
     assert residue.bc_reduction_low == fc.bc_reduction_low
@@ -213,7 +213,7 @@ def test_to_vendor_residue_carries_all_values() -> None:
 
 def test_ontario_health_premium_honours_config_tiers() -> None:
     default_tiers = (
-        default_formula_constants()
+        default_formula_constants("2026-01")
         .to_vendor_residue(federal_lowest_rate=Decimal("0.14"))
         .ontario_health_premium_tiers
     )
@@ -306,7 +306,7 @@ def test_quebec_params_from_config_carries_and_follows_residue() -> None:
 
 def test_completeness_flags_missing_residue() -> None:
     """A config with no ``formula_constants`` reports each consumed residue gap."""
-    config = TaxConfig(label="x", effective_start=_EFFECTIVE)  # empty residue
+    config = TaxConfig(label="2026-01", effective_start=_EFFECTIVE)  # empty residue
     problems = validate_config_completeness(config)
     assert "Ontario Health Premium tiers (formula residue)" in problems
     assert "BC tax-reduction low breakpoint (formula residue)" in problems
@@ -318,7 +318,7 @@ def test_completeness_flags_missing_residue() -> None:
 
 def test_completeness_flags_partial_quebec_residue() -> None:
     """A present-but-partial Quebec section is flagged (a whole-absent one is not)."""
-    config = assemble_tax_config(_on_cra(), label="x", effective_start=_EFFECTIVE)
+    config = assemble_tax_config(_on_cra(), label="2026-01", effective_start=_EFFECTIVE)
     quebec = dict(config.quebec)
     del quebec["federal_abatement"]
     partial = config.model_copy(update={"quebec": quebec})
@@ -345,3 +345,23 @@ def test_incomplete_residue_config_raises_on_calculate(tmp_path: Path) -> None:
             cra_data_dir=tmp_path,
         )
     interface.clear_cra_cache()
+
+
+def test_malformed_bundled_residue_is_reported_as_unavailable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "2026-01.json").write_text('{"label": "2026-01"}', encoding="utf-8")
+    monkeypatch.setattr(tax_config, "_residue_dir", lambda: tmp_path)
+
+    with pytest.raises(tax_config.ResidueUnavailableError, match="unreadable"):
+        tax_config.load_residue("2026-01")
+
+
+def test_residue_labels_ignore_a_stray_file_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "2026-01.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "notes copy.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(tax_config, "_residue_dir", lambda: tmp_path)
+
+    assert tax_config.residue_labels() == ("2026-01",)

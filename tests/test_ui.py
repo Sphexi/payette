@@ -17,7 +17,6 @@ from datetime import date
 import pytest
 from pytestqt.qtbot import QtBot
 
-from payette.engine import downloader
 from payette.ui import main_window as main_window_module
 from payette.ui.main_window import MainWindow
 
@@ -135,17 +134,13 @@ class _FakeDialog:
 class TestDownloadCraEditionAction:
     """The wired *Tools -> Download CRA Edition…* handler."""
 
-    def test_manifest_is_populated(self) -> None:
-        assert downloader.MANIFEST_POPULATED is True
-        assert len(downloader.CRA_CSV_MANIFEST) == 21
-
     def test_accepting_dialog_dispatches_download(
         self, window: MainWindow, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # Accepting the dialog for a not-yet-installed edition dispatches the
         # download with the chosen label + effective date.
         monkeypatch.setattr(
-            main_window_module, "EditionDownloadDialog", lambda parent=None: _FakeDialog(True)
+            main_window_module, "EditionDownloadDialog", lambda **_k: _FakeDialog(True)
         )
         monkeypatch.setattr(main_window_module, "get_edition", lambda *a, **k: None)
         dispatched: list[tuple[str, date]] = []
@@ -161,7 +156,7 @@ class TestDownloadCraEditionAction:
         self, window: MainWindow, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            main_window_module, "EditionDownloadDialog", lambda parent=None: _FakeDialog(False)
+            main_window_module, "EditionDownloadDialog", lambda **_k: _FakeDialog(False)
         )
         monkeypatch.setattr(main_window_module, "get_edition", lambda *a, **k: None)
         dispatched: list[object] = []
@@ -179,7 +174,7 @@ class TestDownloadCraEditionAction:
         # it is skipped while locked — a locked download just fetches. get_edition
         # must not even be called (it would fail with no DB open).
         monkeypatch.setattr(
-            main_window_module, "EditionDownloadDialog", lambda parent=None: _FakeDialog(True)
+            main_window_module, "EditionDownloadDialog", lambda **_k: _FakeDialog(True)
         )
 
         def _boom(*_a: object, **_k: object) -> object:

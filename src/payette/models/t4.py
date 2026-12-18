@@ -101,6 +101,9 @@ class T4Slip(BaseModel):
         fisher_type: Fisher type — ``1`` (net partnership → code 79) or ``2``
             (shareperson → code 80), or ``None``. Selects which of codes 79/80 is
             emitted; the amount for 79/80 is box 24 (RC4120).
+        eligible_psw_income: Eligible personal support worker income (Other
+            Information code 96, a portion of box 14), operator-entered per slip;
+            ``0`` when none. Preserved across a recompute like box 52.
         report_type_code: Amended/cancelled marker (RC4120): ``"O"`` original,
             ``"A"`` amended, ``"C"`` cancelled. Default ``"O"``; operator-set and
             preserved across a recompute.
@@ -136,6 +139,9 @@ class T4Slip(BaseModel):
     # numbered box (emitted as Other Information 78/79/80). ``None`` = not a fisher.
     fisher_gross_income: Decimal | None = None
     fisher_type: int | None = None
+
+    # Other Information code 96, a portion of box 14; never exceeds it.
+    eligible_psw_income: Decimal = Decimal("0")
 
     # Amended/cancelled returns (RC4120 / t4.xsd slipDataType).
     # ``report_type_code`` is 'O' (original), 'A' (amended), or 'C' (cancelled);

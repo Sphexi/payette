@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from payette.engine.editions import NoEditionError
+from payette.engine.editions import NoEditionError, resolve
 from payette.logging import get_logger
 from payette.models.benefit import BenefitInput
 from payette.models.employee import Employee
@@ -66,7 +66,7 @@ from payette.ui import help_text
 from payette.ui.dialogs.benefit_entry_dialog import BenefitEntryDialog
 from payette.ui.dialogs.payment_prompt_dialog import PaymentPromptDialog, PaymentSelection
 from payette.ui.table_utils import configure_table, fit_table_columns
-from payette.ui.theme import mark_hint_label
+from payette.ui.theme import mark_error_label, mark_hint_label
 from payette.ui.workers import Worker
 
 _logger = get_logger("payette.ui.pay_run_dialog")
@@ -201,6 +201,11 @@ class PayRunDialog(QDialog):
         self.schedule_hint.setWordWrap(True)
         mark_hint_label(self.schedule_hint)
 
+        self.edition_warning = QLabel("")
+        self.edition_warning.setWordWrap(True)
+        self.edition_warning.setVisible(False)
+        mark_error_label(self.edition_warning)
+
         self._model = QStandardItemModel(self)
         self._model.setHorizontalHeaderLabels(list(_HEADERS))
         for _col, _label in enumerate(_HEADERS):
@@ -249,15 +254,19 @@ class PayRunDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(self.schedule_hint)
+        layout.addWidget(self.edition_warning)
         layout.addWidget(self.table)
         layout.addWidget(self.summary_group)
         layout.addLayout(buttons)
+
+        self.pay_date_edit.dateChanged.connect(lambda _d: self._check_edition_coverage())
 
         self._reload_roster()
         if self._reopen_run is not None:
             self._load_existing_draft()
         else:
             self._apply_schedule_suggestion()
+        self._check_edition_coverage()
 
     def _initial_period_index(self) -> int:
         """Return the pay-frequency combo index to pre-select on open.
@@ -502,6 +511,20 @@ class PayRunDialog(QDialog):
             return
         total = sum((b.amount for b in benefits), Decimal("0"))
         item.setText(f"{len(benefits)} · {total:,.2f}")
+
+    def _check_edition_coverage(self) -> None:
+        """Warn and block Compute when no tax edition covers the chosen pay date."""
+        if self._finalized_run_id is not None:
+            return
+        try:
+            resolve(self._python_date(self.pay_date_edit), db_path=self._db_path)
+        except NoEditionError as exc:
+            self.edition_warning.setText(str(exc))
+            self.edition_warning.setVisible(True)
+            self.compute_button.setEnabled(False)
+            return
+        self.edition_warning.setVisible(False)
+        self.compute_button.setEnabled(True)
 
     def _on_compute(self) -> None:
         """Compute the draft run and fill the read-only deduction columns."""

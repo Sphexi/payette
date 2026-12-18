@@ -31,16 +31,6 @@ on:
       effective_start:
         description: "ISO date the edition takes effect, e.g. 2026-01-01"
         required: true
-      half:
-        description: "CRA edition half (canada.ca base path segment)"
-        required: true
-        default: "jan"
-        type: choice
-        options: ["jan", "jul"]
-      year:
-        description: "Two-digit year in CRA filenames, e.g. 26"
-        required: true
-        default: "26"
       source_edition:
         description: "Human-readable source citation (optional)"
         required: false
@@ -65,7 +55,17 @@ jobs:
   build:
     name: Build & sign tax-config
     runs-on: ubuntu-latest
+    # Inputs reach the shell only through env, never interpolated into a script.
+    env:
+      LABEL: ${{ inputs.label }}
+      EFFECTIVE_START: ${{ inputs.effective_start }}
+      SOURCE_EDITION: ${{ inputs.source_edition }}
     steps:
+      - name: Validate inputs
+        run: |
+          [[ "$LABEL" =~ ^[0-9]{4}-(01|07)$ ]] || { echo "label must be YYYY-01 or YYYY-07"; exit 1; }
+          [[ "$EFFECTIVE_START" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "effective_start must be YYYY-MM-DD"; exit 1; }
+
       - uses: actions/checkout@v7
 
       - name: Set up Python 3.12
@@ -82,17 +82,23 @@ jobs:
           TAX_CONFIG_SIGNING_KEY: ${{ secrets.TAX_CONFIG_SIGNING_KEY }}
         run: |
           python -m tools.tax_config_build.build_config build \
-            --label "${{ inputs.label }}" \
-            --effective-start "${{ inputs.effective_start }}" \
-            --download --half "${{ inputs.half }}" --year "${{ inputs.year }}" \
-            --out-dir "configs/${{ inputs.label }}" \
-            --source-edition "${{ inputs.source_edition }}" \
+            --label "$LABEL" \
+            --effective-start "$EFFECTIVE_START" \
+            --download \
+            --out-dir "configs/$LABEL" \
+            --source-edition "$SOURCE_EDITION" \
             --sign
 
       - name: Verify the signature (defence in depth)
         run: |
           python -m tools.tax_config_build.build_config verify \
-            --config "configs/${{ inputs.label }}/tax_config.json"
+            --config "configs/$LABEL/tax_config.json"
+
+      - name: Regenerate and sign the edition index
+        env:
+          TAX_CONFIG_SIGNING_KEY: ${{ secrets.TAX_CONFIG_SIGNING_KEY }}
+        run: |
+          python -m tools.tax_config_build.build_config index --configs-dir configs --sign
 
       # NOTE: the penny-for-penny PDOC (federal/provincial) and WebRAS (Quebec)
       # worked-example battery is the trust anchor for the numeric values, but it
@@ -105,7 +111,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: tax-config-${{ inputs.label }}
-          path: configs/${{ inputs.label }}/
+          path: |
+            configs/${{ inputs.label }}/
+            configs/index.json
+            configs/index.json.sig
           retention-days: 30
 
       - name: Commit to configs/ (publish — Crown-copyright sign-off required)
@@ -113,7 +122,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "configs/${{ inputs.label }}/tax_config.json" \
-                  "configs/${{ inputs.label }}/tax_config.json.sig"
-          git commit -m "tax-config: publish edition ${{ inputs.label }} (signed)"
+          git add "configs/$LABEL/tax_config.json" \
+                  "configs/$LABEL/tax_config.json.sig" \
+                  configs/index.json configs/index.json.sig
+          git commit -m "tax-config: publish edition $LABEL (signed)"
           git push

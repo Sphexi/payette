@@ -337,7 +337,9 @@ def generate_rl1_pdf(
     # the RL-1 payer boxes (it lives on the employer profile, not the slip).
     employer = get_employer(db_path=db_path)
     name = (employer.operating_name or employer.legal_name) if employer else ""
-    template = resolve_template(FORM_RL1, templates_dir=_operator_templates_dir(db_path))
+    template = resolve_template(
+        FORM_RL1, tax_year=tax_year, templates_dir=_operator_templates_dir(db_path)
+    )
     if template is not None:
         instances = [
             rl1_instance(
@@ -416,7 +418,9 @@ def generate_rl1_summary_pdf(
         employer_city=employer.city if employer else None,
         employer_postal=employer.postal_code if employer else None,
     )
-    template = resolve_template(FORM_RL1_SUMMARY, templates_dir=_operator_templates_dir(db_path))
+    template = resolve_template(
+        FORM_RL1_SUMMARY, tax_year=tax_year, templates_dir=_operator_templates_dir(db_path)
+    )
     if template is not None:
         path = write_filled(template, [instance], out_path, strip_xfa=False)
         mode = "fill"

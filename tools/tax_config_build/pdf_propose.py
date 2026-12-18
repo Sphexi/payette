@@ -4,14 +4,14 @@ DEV / CI ONLY — the stretch phase of the downloadable annual tax-config. The C
 and Revenu Québec publish the ~handful of formula constants that are **not** in the
 21 machine-readable CSVs (BPAF, Ontario Health Premium, the Quebec parameters, …)
 only in T4127 / TP-1015 **PDF prose**. Today those are transcribed by hand into
-``engine/tax_config.py`` (``_build_formula_constants`` / ``_build_quebec_params``).
+each edition's ``assets/residue/<label>.json``.
 
 This module is a **proposal-only** aid: it extracts a PDF's text and runs a small
 table of labelled regexes to *suggest* values for a maintainer to review. It is
 deliberately conservative and **never trusted automatically** — a
 :class:`ProposedConstant` is always ``trusted=False`` and this module never writes a
 config. A maintainer reads the proposals, checks each against the source PDF, and
-edits ``_build_formula_constants`` / ``_build_quebec_params`` by hand; the same
+edits the edition's residue file by hand; the same
 PDOC/WebRAS penny-for-penny gate then validates the resulting config.
 
 PDF layouts are fragile, so the pattern table is intentionally tiny and only covers

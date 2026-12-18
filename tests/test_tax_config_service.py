@@ -14,7 +14,12 @@ import pytest
 
 from payette.db import connect, execute, init_db
 from payette.engine.editions import get_edition, register_or_replace_edition
-from payette.engine.tax_config import TAX_CONFIG_FILENAME, assemble_tax_config, write_tax_config
+from payette.engine.tax_config import (
+    TAX_CONFIG_FILENAME,
+    assemble_tax_config,
+    load_residue,
+    write_tax_config,
+)
 from payette.engine.vendor.payroll_calc.data.schema import CraData
 from payette.services.tax_config_service import (
     ConfigImportError,
@@ -26,6 +31,8 @@ from payette.services.tax_config_service import (
     scan_on_disk_editions,
     unregistered_on_disk,
 )
+
+_RESIDUE_2026_01 = load_residue("2026-01")
 
 
 @pytest.fixture
@@ -60,6 +67,7 @@ def _write_edition_on_disk(
         label=label,
         effective_start=effective_start,
         csv_source_checksum=checksum,
+        residue=_RESIDUE_2026_01,
     )
     write_tax_config(config, edition_dir / TAX_CONFIG_FILENAME)
     if with_csv:
@@ -206,7 +214,9 @@ def test_finalized_run_count_counts_only_finalized(db_path: Path, cra_data_dir: 
 def _write_source_config(tmp_path: Path, label: str, effective_start: date) -> Path:
     """Write a standalone tax_config.json outside the CRA-data root (to import)."""
     src = tmp_path / f"{label}.json"
-    config = assemble_tax_config(CraData(), label=label, effective_start=effective_start)
+    config = assemble_tax_config(
+        CraData(), residue=_RESIDUE_2026_01, label=label, effective_start=effective_start
+    )
     write_tax_config(config, src)
     return src
 
@@ -263,7 +273,9 @@ def test_import_rejects_unsafe_label(tmp_path: Path, db_path: Path, cra_data_dir
     src = tmp_path / "evil.json"
     # Hand-craft JSON with a traversal label (passes the model's min_length, fails
     # the edition-label path-safety check).
-    config = assemble_tax_config(CraData(), label="x", effective_start=date(2026, 1, 1))
+    config = assemble_tax_config(
+        CraData(), residue=_RESIDUE_2026_01, label="x", effective_start=date(2026, 1, 1)
+    )
     raw = config.model_dump(mode="json")
     raw["label"] = "../evil"
     src.write_text(__import__("json").dumps(raw), encoding="utf-8")

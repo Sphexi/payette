@@ -17,8 +17,6 @@ fetches an edition's CSVs and registers it via that layer.
 from __future__ import annotations
 
 from payette.engine.downloader import (
-    CRA_CSV_MANIFEST,
-    MANIFEST_POPULATED,
     DownloaderError,
     DownloadFailedError,
     EditionAlreadyExistsError,
@@ -31,6 +29,7 @@ from payette.engine.editions import (
     Edition,
     EditionError,
     NoEditionError,
+    NoEditionForYearError,
     clear_edition_cache,
     get_edition,
     list_editions,
@@ -60,8 +59,6 @@ from payette.engine.interface import (
 )
 
 __all__ = [
-    "CRA_CSV_MANIFEST",
-    "MANIFEST_POPULATED",
     "QUEBEC",
     "SUPPORTED_PAY_PERIODS",
     "SUPPORTED_PROVINCES",
@@ -81,6 +78,7 @@ __all__ = [
     "ManifestEntry",
     "MissingAnnualMaximumsError",
     "NoEditionError",
+    "NoEditionForYearError",
     "UnsupportedProvinceError",
     "annual_maximums",
     "calculate",

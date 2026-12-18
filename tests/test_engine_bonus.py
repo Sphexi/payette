@@ -33,7 +33,9 @@ from payette.engine.vendor.payroll_calc.rounding import round_tax
 
 def _residue(lowest_federal_rate: Decimal = Decimal("0.14")):
     """Default residue with the given lowest federal rate (unused by the shortcut)."""
-    return default_formula_constants().to_vendor_residue(federal_lowest_rate=lowest_federal_rate)
+    return default_formula_constants("2026-01").to_vendor_residue(
+        federal_lowest_rate=lowest_federal_rate
+    )
 
 
 def _cra(lowest_federal_rate: Decimal) -> CraData:

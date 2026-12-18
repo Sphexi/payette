@@ -665,7 +665,13 @@ _MIGRATION_0001 = Migration(
     ),
 )
 
-# The whole schema is a single consolidated migration. The project is in early
+_MIGRATION_0002 = Migration(
+    version=2,
+    name="t4_slip_eligible_psw_income",
+    statements=("ALTER TABLE t4_slip ADD COLUMN eligible_psw_income TEXT NOT NULL DEFAULT '0'",),
+)
+
+# The initial schema is a single consolidated migration. The project is in early
 # development with no deployed databases, so the historical per-session ALTER/
 # rebuild migrations (boxes 20/44/45/50/52/28/46, the per-province slip-identity
 # rebuild, ROE support, taxable benefits, employment codes & fishers, the
@@ -676,7 +682,7 @@ _MIGRATION_0001 = Migration(
 # future schema changes append cleanly; a fresh database gets the full schema in
 # one step. Never edit an applied migration in place once a database ships — add a
 # new one (CRA editions and history must remain reproducible).
-MIGRATIONS: tuple[Migration, ...] = (_MIGRATION_0001,)
+MIGRATIONS: tuple[Migration, ...] = (_MIGRATION_0001, _MIGRATION_0002)
 
 
 def _ensure_bookkeeping_table(conn: sqlite3.Connection) -> None:

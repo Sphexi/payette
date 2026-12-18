@@ -90,18 +90,33 @@ class PdocResult:
     total_deductions: Decimal
 
 
-# Default representative set: spans provinces (incl. ON surtax + AB flat + a
-# territory), all four pay periods, and incomes crossing the CPP/EI caps.
+# Every non-Quebec jurisdiction, all four pay periods, incomes crossing the CPP/EI
+# caps, a BC income inside the tax-reduction phase-out, and a PE income in its top
+# brackets.
 DEFAULT_CASES: tuple[Case, ...] = (
     Case("ON", 52, Decimal("1000")),
     Case("ON", 26, Decimal("2500")),
     Case("ON", 12, Decimal("8000")),
     Case("AB", 26, Decimal("2000")),
     Case("BC", 52, Decimal("1500")),
+    Case("BC", 26, Decimal("1300")),
     Case("MB", 24, Decimal("1800")),
     Case("SK", 26, Decimal("3000")),
     Case("YT", 12, Decimal("6000")),
+    Case("NB", 26, Decimal("2200")),
+    Case("NL", 26, Decimal("2000")),
+    Case("NS", 24, Decimal("2600")),
+    Case("NT", 26, Decimal("2400")),
+    Case("NU", 12, Decimal("7000")),
+    Case("PE", 26, Decimal("1700")),
+    Case("PE", 12, Decimal("18000")),
 )
+
+
+def pay_date_for(label: str) -> date:
+    """Return the pay date used for an edition: the 15th of its effective month."""
+    year, month = label.split("-")
+    return date(int(year), int(month), 15)
 
 
 def _create_driver(browser: str):  # type: ignore[no-untyped-def]
@@ -137,7 +152,7 @@ def _create_driver(browser: str):  # type: ignore[no-untyped-def]
     return driver
 
 
-def query_pdoc(case: Case, browser: str = "chrome") -> PdocResult:
+def query_pdoc(case: Case, pay_date: date, browser: str = "chrome") -> PdocResult:
     """Drive the PDOC web form for ``case`` and return the scraped results.
 
     Uses claim code 1, no YTD amounts, no extra deductions — matching the
@@ -185,7 +200,8 @@ def query_pdoc(case: Case, browser: str = "chrome") -> PdocResult:
                         js(f"document.getElementById('{r.get_attribute('id')}').click()")
                         return
 
-    def set_date(year: str = "2026", month: str = "03", day: str = "15") -> None:
+    def set_date() -> None:
+        year, month, day = str(pay_date.year), f"{pay_date.month:02d}", f"{pay_date.day:02d}"
         for s in driver.find_elements(By.TAG_NAME, "select"):
             sid = s.get_attribute("id") or ""
             opts = [o.text for o in s.find_elements(By.TAG_NAME, "option")]
@@ -262,7 +278,9 @@ def run(cases: list[Case], data_dir: Path, browser: str) -> int:
     from payette.engine.editions import Edition
     from payette.engine.interface import DeductionRequest, calculate
 
-    edition = Edition(id=1, label=data_dir.name, effective_start=date(2026, 1, 1))
+    pay_date = pay_date_for(data_dir.name)
+    edition = Edition(id=1, label=data_dir.name, effective_start=pay_date.replace(day=1))
+    print(f"Edition {edition.label}, PDOC pay date {pay_date.isoformat()}")
 
     fields = [
         ("federal_tax", "federal_tax"),
@@ -278,7 +296,7 @@ def run(cases: list[Case], data_dir: Path, browser: str) -> int:
     for case in cases:
         print(f"\n=== {case.province} {case.pay_period}pp ${case.gross} ===")
         try:
-            pdoc = query_pdoc(case, browser=browser)
+            pdoc = query_pdoc(case, pay_date, browser=browser)
         except Exception as exc:
             print(f"  PDOC query FAILED: {exc}")
             failures += 1

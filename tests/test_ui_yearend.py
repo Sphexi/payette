@@ -210,6 +210,39 @@ def test_edit_and_save_pension_adjustment(seeded_db: Path, qtbot: QtBot) -> None
     assert view._model.item(0, yev._PA_COLUMN).text() == "2,400.00"
 
 
+def test_edit_and_save_psw_income_code_96(seeded_db: Path, qtbot: QtBot) -> None:
+    """Editing the code-96 cell and clicking Save persists the amount."""
+    view = YearEndView(tax_year=TAX_YEAR, db_path=seeded_db)
+    qtbot.addWidget(view)
+    view._model.item(0, yev._PSW_COLUMN).setText("100.00")
+
+    view._on_save_pension_adjustments()
+
+    assert view._model.item(0, yev._PSW_COLUMN).text() == "100.00"
+
+
+def test_code_96_above_box_14_is_refused_before_any_row_is_saved(
+    seeded_db: Path, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A code-96 amount above box 14 is reported by row and nothing is written."""
+    view = YearEndView(tax_year=TAX_YEAR, db_path=seeded_db)
+    qtbot.addWidget(view)
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        yev.QMessageBox,
+        "warning",
+        staticmethod(lambda _p, _t, text, *a, **k: warnings.append(text)),
+    )
+    view._model.item(0, yev._PA_COLUMN).setText("2400.00")
+    view._model.item(0, yev._PSW_COLUMN).setText("999999999.00")
+
+    view._on_save_pension_adjustments()
+    view.reload()
+
+    assert "Row 1" in warnings[0]
+    assert view._model.item(0, yev._PA_COLUMN).text() != "2,400.00"
+
+
 def test_save_fisher_amounts_persists(
     seeded_db: Path, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
 ) -> None:

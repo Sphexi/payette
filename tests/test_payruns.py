@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from payette.db import connect, execute
-from payette.engine.editions import Edition, NoEditionError, register_edition
+from payette.engine.editions import Edition, NoEditionError, NoEditionForYearError, register_edition
 from payette.engine.interface import DeductionRequest, DeductionResponse
 from payette.models import Employee, LineInput
 from payette.services import (
@@ -287,6 +287,22 @@ class TestCreateNativeDraft:
                 pay_period=26,
                 db_path=initialized_db,
             )
+        assert list_runs(db_path=initialized_db) == []
+
+    def test_next_year_pay_date_with_only_current_year_edition_creates_no_run(
+        self, initialized_db: Path, edition: Edition, engine: _RecordingEngine
+    ) -> None:
+        create_employee(_employee(), db_path=initialized_db)
+
+        with pytest.raises(NoEditionForYearError):
+            create_native_draft(
+                pay_date=date(2027, 1, 15),
+                period_start=date(2027, 1, 1),
+                period_end=date(2027, 1, 14),
+                pay_period=26,
+                db_path=initialized_db,
+            )
+
         assert list_runs(db_path=initialized_db) == []
 
     def test_cpp_age_out_of_range_is_skipped_and_reported(

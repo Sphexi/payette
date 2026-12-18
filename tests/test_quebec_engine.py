@@ -18,7 +18,6 @@ asserted here against a hand-keyed federal figure.
 
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -29,10 +28,7 @@ from payette.engine.quebec.calculator import (
     _factor_k2q,
     calculate_quebec,
 )
-from payette.engine.quebec.params import (
-    QuebecTaxParamsUnavailableError,
-    resolve_quebec_tax_params,
-)
+from payette.engine.tax_config import ResidueUnavailableError, default_quebec_params
 from payette.engine.tax_config import default_formula_constants as _default_fc
 from payette.engine.vendor.payroll_calc.data.schema import (
     ClaimCode,
@@ -89,12 +85,11 @@ def _qpip_2026() -> QpipParams:
 
 
 def _fake_bundle(cra: CraData | None = None) -> _interface._EditionBundle:
-    """Wrap a fake CraData in an edition bundle; QC uses the in-code
-    Revenu Quebec fallback via ``quebec=None`` so results match the pre-refactor path."""
+    """Wrap a fake CraData in an edition bundle carrying the 2026-01 residue."""
     return _interface._EditionBundle(
         cra=cra if cra is not None else _fake_cra(),
-        constants=_default_fc(),
-        quebec=None,
+        constants=_default_fc("2026-01"),
+        quebec=default_quebec_params("2026-01"),
     )
 
 
@@ -120,7 +115,7 @@ def _fake_cra() -> CraData:
     return cra
 
 
-_QC_PARAMS = resolve_quebec_tax_params(date(2026, 1, 1))
+_QC_PARAMS = default_quebec_params("2026-01")
 
 
 def _calc(**overrides: object) -> object:
@@ -263,15 +258,15 @@ def test_bonus_is_refused() -> None:
         _calc(bonus=Decimal("1000"))
 
 
-def test_quebec_params_resolve_before_first_edition_raises() -> None:
-    """Resolving Quebec params before any edition's effective date raises."""
-    with pytest.raises(QuebecTaxParamsUnavailableError):
-        resolve_quebec_tax_params(date(2025, 12, 31))
+def test_quebec_params_for_a_label_with_no_residue_raises() -> None:
+    """A label with no transcribed residue is refused, never given another edition's."""
+    with pytest.raises(ResidueUnavailableError, match="2099-01"):
+        default_quebec_params("2099-01")
 
 
 def test_quebec_params_2026() -> None:
     """The 2026-01 Quebec edition carries the confirmed basic personal amount."""
-    params = resolve_quebec_tax_params(date(2026, 6, 30))
+    params = default_quebec_params("2026-01")
     assert params.label == "2026-01"
     assert params.basic_personal_amount == Decimal("18952")
     assert params.brackets[0].rate == Decimal("0.14")

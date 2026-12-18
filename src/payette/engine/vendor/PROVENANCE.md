@@ -86,6 +86,27 @@ branch asserts the edition's lowest federal rate is applied). A live PDOC penny-
 penny check of this branch against the 122nd edition remains the gold standard and is
 recommended if/when the network cross-check set is extended.
 
+### Patch 2 — CSVs located by stem, not by a fixed `-01-26e` name (Session 34)
+
+`data/loader.py` no longer builds filenames from `config.YR`. `_find_csv(data_path, stem)` finds the
+single `<stem>-MM-YYe.csv` in the edition directory, because a July edition reissues only the
+tables that changed (`-07-26e`) beside the unchanged January files (`-01-26e`), and each new tax year
+changes `YY`. `load_cra_data` refuses a directory where a table has more than one file or the files
+span more than one `YY`. `config.YEAR`/`YR` remain only for the upstream default `CRA_DATA_PATH`,
+which Payette never uses. **Re-vendoring:** re-apply this patch (or confirm upstream now detects the
+filename year) before replacing `loader.py`.
+
+### Patch 3 — Table 8.1 brackets parsed column by column (Session 34)
+
+`data/loader.py` `_load_brackets` used to drop blank and unparseable cells from each of the A, V/R
+and K/KP rows independently and zip what was left. Two real CRA files broke that: the 2026 table
+(re-issued May 2026) marks Prince Edward Island's top threshold and constant with a `*` footnote, so
+the 19% bracket over $142,520 was silently dropped; the 2027 table leaves the first threshold blank
+for Alberta and Newfoundland and Labrador, which shifted every threshold down a bracket and dropped
+the top band. `_bracket_columns` now reads each bracket as one column, treats a blank *first*
+threshold as `0` (the first bracket always starts at $0), refuses any other incomplete column, and
+`_parse_decimal` strips a trailing `*`. **Re-vendoring:** re-apply this patch.
+
 ### Resolved: the BPAF "high-income clawback" carry-forward is NOT a bug (Session 6)
 
 Session 2 flagged that `formulas/bpaf.py`'s dynamic-BPA functions (`calc_bpaf` /
@@ -104,12 +125,8 @@ are left in place as vendored-verbatim dead code. Evidence and PDOC figures:
 
 ## Known adaptation notes (carry-forward)
 
-- Upstream hard-codes `YEAR = 2026` / `YR = "26"` in `config.py`, and the loader
-  reads CSV filenames containing `-26e` and applies the current-year formula
-  constants. Payette pins CRA data per **edition** (`2026-01`, `2026-07`, ...).
-  For Session 2 (the 2026-01 edition) this is consistent. Making the vendored core
-  fully edition-year-agnostic (constants + filename year) is a **Session 4**
-  concern (the edition-aware wrapper) and is tracked there — the boundary already
-  loads data from the edition's own directory.
+- Upstream hard-codes `YEAR = 2026` / `YR = "26"` in `config.py`. Since Patch 2 the loader does not
+  read them; the PDF-prose residue comes from the edition's config (`engine/tax_config.py`), so the
+  vendored core carries no year-specific values on Payette's paths.
 - `basic_federal_tax`/`annual_*` fields in `DeductionResponse` are exposed as
   audit values through the boundary for paystub/remittance transparency.

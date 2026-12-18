@@ -57,6 +57,7 @@ from payette.services import (
     get_employee,
     list_t4_slips,
     refresh_t4_slips,
+    set_eligible_psw_income,
     set_fisher_amounts,
     set_pension_adjustment,
     set_report_type,
@@ -99,16 +100,20 @@ _HEADERS: tuple[str, ...] = (
     "Box 55 (QPIP)",
     "Box 56 (QPIP insurable)",
     "Box 52 (PA — editable)",
+    "Code 96 (PSW — editable)",
 )
 
-# The only editable column: box 52 (pension adjustment) is operator-supplied.
-_PA_COLUMN = len(_HEADERS) - 1
+# The editable columns: box 52 (pension adjustment) and Other Information code 96
+# (eligible personal support worker income) are operator-supplied.
+_PA_COLUMN = len(_HEADERS) - 2
+_PSW_COLUMN = len(_HEADERS) - 1
 
 # Item-data roles carrying the slip identity on the row's first item, so a PA save
 # targets the exact per-province slip.
 _EMPLOYEE_ID_ROLE = int(Qt.ItemDataRole.UserRole)
 _PROVINCE_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 _SEQUENCE_ROLE = int(Qt.ItemDataRole.UserRole) + 2
+_BOX14_ROLE = int(Qt.ItemDataRole.UserRole) + 3
 
 
 class YearEndView(WorkspacePanel):
@@ -150,10 +155,11 @@ class YearEndView(WorkspacePanel):
         self.recompute_button = QPushButton("Recompute Slips")
         self.recompute_button.clicked.connect(self._on_recompute)
         selectors.addWidget(self.recompute_button)
-        self.save_pa_button = QPushButton("Save Pension Adjustments")
+        self.save_pa_button = QPushButton("Save Editable Boxes")
         self.save_pa_button.setToolTip(
-            "Persist the edited box-52 pension adjustments (dollars only). These are "
-            "preserved when the slips are recomputed."
+            "Persist the edited box-52 pension adjustments (dollars only) and code 96 "
+            "eligible personal support worker income. Both are preserved when the slips "
+            "are recomputed."
         )
         self.save_pa_button.clicked.connect(self._on_save_pension_adjustments)
         selectors.addWidget(self.save_pa_button)
@@ -184,6 +190,12 @@ class YearEndView(WorkspacePanel):
 
         self._model = QStandardItemModel(self)
         self._model.setHorizontalHeaderLabels(list(_HEADERS))
+        self._model.setHeaderData(
+            _PSW_COLUMN,
+            Qt.Orientation.Horizontal,
+            help_text.YEAR_END["psw_income"],
+            Qt.ItemDataRole.ToolTipRole,
+        )
         self.table = QTableView()
         self.table.setModel(self._model)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -319,7 +331,7 @@ class YearEndView(WorkspacePanel):
         return f"{employee.last_name}, {employee.first_name} ({employee.employee_number})"
 
     def _append_row(self, slip: T4Slip) -> None:
-        """Append one T4 slip row; only the box-52 (PA) cell is editable."""
+        """Append one T4 slip row; the box-52 (PA) and code-96 cells are editable."""
 
         def amount(value: Decimal) -> QStandardItem:
             item = QStandardItem(f"{value:,.2f}")
@@ -338,9 +350,13 @@ class YearEndView(WorkspacePanel):
         label_item.setData(slip.employee_id, _EMPLOYEE_ID_ROLE)
         label_item.setData(slip.province_of_employment, _PROVINCE_ROLE)
         label_item.setData(slip.sequence, _SEQUENCE_ROLE)
+        label_item.setData(str(slip.box_14_employment_income), _BOX14_ROLE)
 
         pa_item = QStandardItem(f"{slip.box_52_pension_adjustment:,.2f}")
         pa_item.setFlags(pa_item.flags() | Qt.ItemFlag.ItemIsEditable)
+
+        psw_item = QStandardItem(f"{slip.eligible_psw_income:,.2f}")
+        psw_item.setFlags(psw_item.flags() | Qt.ItemFlag.ItemIsEditable)
 
         report_type_labels = {"O": "O — original", "A": "A — amended", "C": "C — cancelled"}
         row = [
@@ -361,6 +377,7 @@ class YearEndView(WorkspacePanel):
             amount(slip.box_55_qpip_premiums),
             amount(slip.box_56_qpip_insurable),
             pa_item,
+            psw_item,
         ]
         self._model.appendRow(row)
 
@@ -386,7 +403,7 @@ class YearEndView(WorkspacePanel):
         )
 
     def _on_save_pension_adjustments(self) -> None:
-        """Persist each row's edited box-52 pension adjustment (RC4120/T4084).
+        """Persist each row's edited box-52 pension adjustment and code 96 amount.
 
         Reads the (editable) PA cell for every slip, validates it as a whole-dollar
         non-negative amount, and stores it via
@@ -394,7 +411,7 @@ class YearEndView(WorkspacePanel):
         cell rather than saving a partial set, and reloads on success.
         """
         year = self.tax_year
-        updates: list[tuple[int, str, int, Decimal]] = []
+        updates: list[tuple[int, str, int, Decimal, Decimal]] = []
         for row in range(self._model.rowCount()):
             id_item = self._model.item(row, 0)
             employee_id = id_item.data(_EMPLOYEE_ID_ROLE)
@@ -410,10 +427,29 @@ class YearEndView(WorkspacePanel):
                     f"Row {row + 1}: {raw!r} is not a valid amount.",
                 )
                 return
-            updates.append((int(employee_id), str(province), int(sequence), amount))
+            raw_psw = (self._model.item(row, _PSW_COLUMN).text() or "").strip().replace(",", "")
+            try:
+                psw_amount = parse_money(raw_psw or "0")
+            except (ValueError, ArithmeticError):
+                QMessageBox.warning(
+                    self,
+                    "Code 96",
+                    f"Row {row + 1}: {raw_psw!r} is not a valid amount.",
+                )
+                return
+            box_14 = Decimal(str(id_item.data(_BOX14_ROLE) or "0"))
+            if psw_amount < 0 or psw_amount > box_14:
+                QMessageBox.warning(
+                    self,
+                    "Code 96",
+                    f"Row {row + 1} ({id_item.text()}): code 96 must be between 0 and "
+                    f"box 14 ({box_14}).",
+                )
+                return
+            updates.append((int(employee_id), str(province), int(sequence), amount, psw_amount))
 
         try:
-            for employee_id, province, sequence, amount in updates:
+            for employee_id, province, sequence, amount, psw_amount in updates:
                 set_pension_adjustment(
                     year,
                     employee_id,
@@ -422,8 +458,16 @@ class YearEndView(WorkspacePanel):
                     sequence=sequence,
                     db_path=self._db_path,
                 )
+                set_eligible_psw_income(
+                    year,
+                    employee_id,
+                    province,
+                    psw_amount,
+                    sequence=sequence,
+                    db_path=self._db_path,
+                )
         except Exception as exc:
-            QMessageBox.warning(self, "Pension adjustment", f"Could not save: {exc}")
+            QMessageBox.warning(self, "Year-End", f"Could not save: {exc}")
             self.reload()
             return
 

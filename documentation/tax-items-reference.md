@@ -36,18 +36,20 @@ year.**
 
 | Area | Version in use | Where pinned | Notes |
 |---|---|---|---|
-| Payroll deduction formulas | **T4127 122nd edition, eff. Jan 1 2026** | CRA data edition `2026-01` | Reissued **every January and July**; each pay run pins the edition resolved by its pay date. |
-| CRA rate data (21 CSVs) | edition **`2026-01`** (label `YYYY-MM`) | `cra_edition` table; `engine/editions.py` | Immutable once registered; July issues a `2026-07` edition. Data gitignored (Crown copyright). |
-| T4 slip/summary XML schema | **1.26 / 2026V4** (`t4.xsd`, `T619` 2026V4) | vendored `t4.xsd` (provenance tracked internally) | Vendored XSD is the acceptance-gate oracle. |
-| T4 slip & summary box rules | **RC4120 Rev.25** | `db/migrations.py` (0006), `services/yearend.py` | Governs conditional-mandatory boxes + filing rules. |
-| T4A slip/summary XML schema | **1.26** (`t4a.xsd`, `T619_T4A`) | `output/t4a_xml.py` | Vendored XSD is the acceptance-gate oracle. |
+| Payroll deduction formulas | **T4127 124th edition, eff. Jan 1 2027** (123rd, July 2026; 122nd, Jan 1 2026) | CRA data editions `2027-01`, `2026-07`, `2026-01` | Reissued **every January and July**; each pay run pins the edition resolved by its pay date. The 2027 figures below are the 124th-edition values; the per-item tables still show 2026 limits unless a 2027 value is stated. |
+| CRA rate data (21 CSVs) | editions **`2026-01`**, **`2026-07`**, **`2027-01`** (label `YYYY-MM`) | `cra_edition` table; `engine/editions.py` | Immutable once registered. `editions.resolve` raises `NoEditionForYearError` when the best edition took effect in an earlier calendar year than the pay date (no cross-year fallback). Data gitignored (Crown copyright). |
+| PDF-transcribed residue | one cited file per edition: `2026-01`, `2026-07`, `2027-01` | `src/payette/assets/residue/<label>.json`; `engine/tax_config.py` (`load_residue`, `residue_labels`) | A label with no file is refused (`ResidueUnavailableError`); residue is never applied to another label. |
+| Signed edition catalogue | `configs/index.json` (+ `.sig`) | `engine/edition_index.py`; `services/tax_config_service.fetch_edition_index` | Regenerated and signed by the `build-tax-config` Action on publish; read by *Tools → Update Tax Configuration from Repo…*. |
+| T4 slip/summary XML schema | **1.27 / 2027V2** (`t4.xsd`, `T619` 2027V1) — returns filed from 2027-01-11 (tax year 2026) | vendored `t4.xsd` (provenance tracked internally) | Vendored XSD is the acceptance-gate oracle. 1.27 widened box 56 to `decimal8Type` and added Other Information code 96. |
+| T4 slip & summary box rules | **RC4120 Rev.25** (archived by CRA; content now on the canada.ca payroll topic pages) | `db/migrations.py`, `services/yearend.py` | Governs conditional-mandatory boxes + filing rules. |
+| T4A slip/summary XML schema | **1.27 / 2027V1** (`t4a.xsd`, `T619_T4A`) | `output/t4a_xml.py` | Vendored XSD is the acceptance-gate oracle. |
 | T4A slip & summary box rules | **RC4157** | `services/yearend_t4a.py`, `models/t4a.py` | Six numbered boxes (016/018/020/022/024/048); OTH_INFO/ADD_INFO deferred. |
-| Remittances / due dates | **T4001 Rev.25** | `services/remittances.py`, `holidays.py` | Remitter tiers, due-date roll-forward, statutory holidays. |
+| Remittances / due dates | **T4001 Rev.25** (archived by CRA; content now on the canada.ca payroll topic pages) | `services/remittances.py`, `holidays.py` | Remitter tiers, due-date roll-forward, statutory holidays. |
 | Taxable benefits | **T4130** (no revision pinned in code) | `models/benefit.py` | Treatment only; valuations collected, not computed. |
 | EFT credit file | **Payments Canada Standard 005** (TD *EFT Customer Guide* layout) | `output/eft/cpa005.py` | 1464-byte fixed-width; per-bank value edits. |
 | ROE electronic file | **ROE Web Payroll-Extract v2.0** — ⚠ **XSD PROVISIONAL, not yet vendored** | `output/roe_xml.py` | Block/element names provisional until the official XSD is validated. |
 | Calculation engine | vendored **asterling/T4127-Engine** (AGPL, private use) | `engine/vendor/` behind `engine/interface.py` | Swappable behind the boundary. |
-| **Quebec** source-deduction formulas | **TP-1015.F-V (2026-01)** | `engine/quebec/params.py` (edition-versioned) | Revenu Québec; reissued Jan + Jul. QPP/QPP2/QPIP/Quebec-EI read from the CRA edition CSVs. |
+| **Quebec** source-deduction formulas | **TP-1015.F-V (2027-01)**; 2026-01 and 2026-07 (no Quebec revision in July 2026, so 2026-07 equals 2026-01) | `assets/residue/<label>.json` (`quebec` section); models in `engine/quebec/params.py` | Revenu Québec; reissued Jan + Jul. QPP/QPP2/QPIP/Quebec-EI read from the CRA edition CSVs. |
 | **Quebec** T4 boxes / RL-1 boxes | **RC4120 Rev.25** (T4 17/17A/55/56) · **RL-1.G-V / RLZ-1.S.G-V** (RL-1) | `services/yearend.py`, `output/rl1*.py` | RL-1 XML XSD is **partner-gated (SW-10-V)** → provisional tags, gate skips. |
 | **Quebec** remittances / FSS | **TP-1015.G** / RQ FSS rate pages | `services/rq_remittances.py`, `holidays.py` (`for_quebec=True`) | FSS rate operator-configured; frequency operator-selected. |
 
@@ -56,7 +58,7 @@ Quebec (QC)**, added as a second engine behind the same boundary. A QC pay run i
 `engine/interface.calculate()` to the **Quebec engine** (`engine/quebec/`) — QPP/QPP2, QPIP, Quebec
 provincial income tax, and federal tax with the 16.5% abatement — never to the T4127 core.
 QPP/QPP2/QPIP/Quebec-EI come from the CRA edition data (`CraData.qpp/ei_qc/qpip`); Quebec provincial
-income tax is transcribed from **Revenu Québec TP-1015.F-V** (`engine/quebec/params.py`). The Quebec
+income tax is transcribed from **Revenu Québec TP-1015.F-V** into the edition's residue file (`assets/residue/<label>.json`). The Quebec
 T4 boxes (17/17A/55/56) are covered in §C; the RL-1 slip + Sommaire and the T4 box-22 fix are covered
 below; QC remittances (incl. FSS) are covered below too.
 See the [Quebec (QC)](#z-quebec-qc) section below.
@@ -109,6 +111,36 @@ Engine = vendored T4127 through `engine/interface.calculate()`. All CALC unless 
 > **All CPP/CPP2/EI limits are edition-pinned** — the figures above are the 2026 values; the app reads
 > them from the resolved edition's CSVs, never hard-codes them into a calculation.
 
+### 2027 anchors (T4127 124th ed., eff. Jan 1 2027; label `2027-01`)
+
+| Item | Handling | Limit / cap (2027) | Version | Province | Source |
+|---|---|---|---|---|---|
+| CPP base rate / total rate / first additional | Calc | base **4.75%** (2026: 4.95%); total **5.75%**; first additional **1%** | T4127 124th | 12 non-QC | T4127 Ch.6 / CRA CSV |
+| CPP YMPE / basic exemption (YBE) | Calc | **$76,700** / **$3,500** | T4127 124th | 12 non-QC | CRA CSV |
+| CPP maximums | Calc | base **$3,477**; total **$4,209** | T4127 124th | 12 non-QC | CRA CSV |
+| CPP2 | Calc | YAMPE **$87,400**; rate 4%; max **$428** | T4127 124th | 12 non-QC | CRA CSV |
+| EI | Calc | MIE **$70,800**; rate **1.64%** (QC **1.29%**); employer ×1.4 | T4127 124th | all | CRA CSV; residue `employer_ei_multiplier` |
+| Federal brackets | Calc | thresholds **0 / 60,044 / 120,088 / 186,157 / 265,203** | T4127 124th | federal | CRA CSV (Table 8.1) |
+| Federal BPAF | Provenance only | max **$16,879**; min **$15,214**; clawback **$186,157–$265,203** (amount $1,665, range $79,046) | T4127 124th p.9 | federal | Config residue `bpaf` |
+| Manitoba BPAMB | Provenance only | **$15,780**; clawback $200,000–$400,000 | T4127 124th p.9 | MB | Config residue `bpamb` |
+| Ontario Health Premium tiers | Calc | unchanged from 2026 (cap $900) | T4127 124th p.21 | ON | Config residue `ontario_health_premium_tiers` |
+| BC tax reduction | Calc | low **$25,570**; high **$44,952**; rate **3.56%** (basic reduction $690) | T4127 124th p.20 | BC | Config residue `bc_tax_reduction` (basic amount: CRA CSV) |
+| Alberta K5P | Calc | threshold **$4,993.92** × 0.25 | T4127 124th | AB | Config residue `alberta_k5p` |
+| Yukon K4P | Calc | rate **0.064** | T4127 124th | YT | Config residue `yukon_k4p` |
+| Ontario tax-reduction per-dependant (Y) | Calc | **$566** (2026: $554) | T4127 124th p.22 | ON | Config residue `ontario_tax_reduction_per_dependant` |
+
+**July 2026 (T4127 123rd ed., label `2026-07`).** BC lowest rate prorated to **6.14%** and basic
+reduction prorated to **$805**, with Option 1 high threshold **$44,952**; NL basic personal amount
+prorated to **$15,000**; PE gains a bracket over **$200,000** at **21%** (Table 8.1 shows the July
+figure). Quebec has no July 2026 revision: `2026-07` Quebec residue equals `2026-01`.
+
+**Table 8.1 parsing.** The loader (`engine/vendor/payroll_calc/data/loader.py`, Patch 3) reads each
+bracket as one column: a blank *first* threshold is `0` (the 2027 table leaves the AB and NL first
+thresholds blank), a trailing `*` footnote marker is stripped (the May-2026 reissue of the 2026 table
+marks PE's top bracket), and any other incomplete bracket is refused. Before Patch 3 the PE 19% bracket
+over $142,520 was silently dropped from the published `2026-01` config, which is left as published
+because it covers only January–June 2026 (before the app was in use); `2026-07` onward is correct.
+
 ---
 
 ## C. T4 slip & summary boxes
@@ -157,7 +189,7 @@ partnership** must report the proprietor(s)' SIN on the T4 Summary; emitted as `
 `pprtr_1_sin` (+ optional `pprtr_2_sin` for a second partner), schema slot after `slp_cnt` before
 `rpt_tcd`. Omitted entirely for an incorporated/unspecified employer. **Refuse-to-file guard:** an
 unincorporated employer with no proprietor SIN set is rejected at assembly (value-free error), on both
-the original and amendment paths. Confirmed vs the vendored 2026V4 `t4.xsd` (two proprietors supported).
+the original and amendment paths. Confirmed vs the vendored 2026V4 `t4.xsd` (unchanged in 2027V2) (two proprietors supported).
 
 **Box 29 employment codes (RC4120 Rev.25 "Box 29 — Employment code").** `empt_cd` is
 `range11to17Type` (`t4.xsd`); `employee.employment_code` (nullable, CHECK 11–17), blank = standard
@@ -263,7 +295,14 @@ fisher amounts sit on a non-code-17 slip, or if a gross has no type.
 **Not shipped / manual:** standby-charge & operating-cost valuation (the operator computes it — the
 2026 operating rate 34¢/km is *not* in the code); further benefit families (group-term life,
 low-interest loans, cash allowance → code 40, special-work-site exclusion → code 31, security
-options); taxable benefits on imported historical entries (imported box 14 already carries them).
+options); taxable benefits on imported historical entries (imported box 14 already carries them);
+
+**Shipped:** **code 96 eligible personal support worker (PSW) income** (`elg_prsnl_spprt_wrkr_inc_amt`,
+new in T4 2027V2, tax years 2026–2030, a portion of box 14) — operator-entered per slip
+(`t4_slip.eligible_psw_income`, added by forward migration 0002, preserved across recompute, editable
+in the Year-End view), validated 0 ≤ amount ≤ box 14 (`services/yearend.py`), and emitted through the
+generic Other Information assembly (6-code limit and overflow slip apply). CRA does not accept code 96
+in e-filed returns before 2027-01-11.
 
 ---
 
@@ -326,23 +365,28 @@ provisional until validated against the official XSD (login-gated). File version
 ## H. CRA rate data & editions
 
 - **21 CSVs** fetched from canada.ca. Manifest base URL:
-  `https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan` (`engine/downloader.py`).
-  = 13 claim-code CSVs (`cc-<juris>-01-26e.csv`, federal + 12 jurisdictions; CRA codes `nv`=Nunavut,
+  `https://www.canada.ca/content/dam/cra-arc/formspubs/pub` (`engine/downloader.py`,
+  `manifest_for_label(label)`).
+  = 13 claim-code CSVs (`cc-<juris>-01-<YR>e.csv`, federal + 12 jurisdictions; CRA codes `nv`=Nunavut,
   `pei`=PEI) + 8 rate CSVs (`cpp-qpp-br`, `cpp-qpp-ttl`, `cpp-qpp-addntl`, `cpp-qpp-scnd-addntl`, `ei`,
   `qpip`, `rtsncmtrshldcnstnt` Table 8.1, `thrrtsmnts` Table 8.2).
 
 ### H1. Download URL manifest (pipeline-ready)
 
 The complete, machine-buildable list of the 21 canada.ca CSV URLs, mirrored here from
-`engine/downloader.py` (`_T4127_CSV_BASE`, `_CLAIM_CODE_JURISDICTIONS`, `_RATE_CSV_STEMS`,
-`_build_t4127_manifest`) so a future tax-config build pipeline can consume it without re-reading the
-code. Each URL is `<base>/<filename>`.
+`engine/downloader.py` (`_T4127_BASE`, `_CLAIM_CODE_JURISDICTIONS`, `_RATE_CSV_STEMS`,
+`_january_files`, `_JULY_REISSUES`, `manifest_for_label`) so a tax-config build pipeline can consume it
+without re-reading the code. Each URL is `<base>/<path>`.
 
-- **Base URL:** `https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-<half>`
-  where `<half>` = **`jan`** (January edition) or **`jul`** (July edition). The base's edition-half
-  token and the filename's two-digit year (`<YR>`, e.g. `26`) both change per edition — the pipeline
-  must build the base + `<YR>` for the target edition, not assume `jan`/`26`.
-- **Filename patterns** (all end `-01-<YR>e.csv`):
+- **Base URL:** `https://www.canada.ca/content/dam/cra-arc/formspubs/pub`. A **January** label
+  (`YYYY-01`) takes every file from `t4127-jan/<stem>-01-<YR>e.csv`, with `<YR>` the two-digit year of
+  the label. A **July** label (`YYYY-07`) is listed explicitly in `_JULY_REISSUES`: CRA reissues only
+  the changed tables beside the January files and has renamed the reissued rate tables. For `2026-07`,
+  `cc-bc-07-26e.csv` and `cc-nl-07-26e.csv` come from `t4127-jul/`, as do
+  `rates-income-thresholds-constants-26e.csv` and `other-rates-amounts-26e.csv` (saved locally as
+  `rtsncmtrshldcnstnt-07-26e.csv` and `thrrtsmnts-07-26e.csv`); everything else comes from `t4127-jan`
+  (`-01-26e`). A July label that is not listed is refused — add its entry each July.
+- **Filename patterns** (January files; all end `-01-<YR>e.csv`):
   - **13 claim-code CSVs:** `cc-<juris>-01-<YR>e.csv` for `<juris>` in
     `fd, ab, bc, mb, nb, nl, ns, nt, nv, on, pei, sk, yt`
     (federal `fd`; CRA's non-standard `nv`=Nunavut, `pei`=PEI).
@@ -352,37 +396,47 @@ code. Each URL is `<base>/<filename>`.
     `rtsncmtrshldcnstnt` (Table 8.1 brackets), `thrrtsmnts` (Table 8.2 other rates/amounts).
 - **Provenance:** URL list from `asterling/T4127-Engine`, validated live vs canada.ca (see
   [engine-validation.md](engine-validation.md)). Crown copyright → CSVs gitignored (§ below). ⚠
-  **Watch point for the pipeline:** CRA has changed the `-jan`/`-jul` base path and file-naming
-  between editions before — the scheduled watcher must confirm the URL set per edition, not assume it.
+  **Watch point for the pipeline:** CRA has renamed reissued tables between editions before — the
+  watcher must confirm the URL set per edition, not assume it.
 - **Provenance:** the 21-URL list comes from `asterling/T4127-Engine`, validated live vs canada.ca
   (see [engine-validation.md](engine-validation.md)). Data gitignored (Crown copyright), stored under
   `%APPDATA%\Payette\cra_data\<label>\`.
 - **Editions** (`engine/editions.py`): label `YYYY-MM` (e.g. `2026-01`, `2026-07`) + `effective_start`
   + SHA-256 checksum. `resolve(pay_date)` = latest edition with `effective_start ≤ pay_date`, else
-  raises `NoEditionError` (never guesses). Immutable / never overwritten.
+  raises `NoEditionError` (never guesses); if that edition's `effective_start` year differs from the
+  pay date's year it raises `NoEditionForYearError` (the New Pay Run dialog shows a warning and disables
+  Compute). Immutable / never overwritten.
 - **Download:** synchronous `download_edition()` — fetch to temp, checksum, atomic rename, register.
+  The in-app CSV download is offered only for labels whose residue ships in the exe
+  (`bundled_edition_offers()`).
+- **Catalogue:** the signed `configs/index.json` (+ `.sig`; `engine/edition_index.py`) lists the
+  published editions. *Tools → Update Tax Configuration from Repo…* fetches and verifies it (worker
+  thread) before listing editions; offline or on a 404 it offers the installed and bundled editions, and
+  a catalogue that fails verification is refused with no fallback.
 - **PDOC** = validation oracle only (dev `tools/`, never shipped). **Automated new-edition detection
   is out of scope for the app** — the operator downloads a new edition each January/July, or fetches a
   signed config from the repository, or lets the CI `build-tax-config` watcher rebuild it.
 
 ### H2. Config-key inventory (lockstep)
 
-Every **PDF-transcribed residue** key the consolidated `tax_config.json` carries is listed here. This
-is the doc half of the **config-key ↔ tax-items lockstep**: the canonical key list lives in code as
-`engine/tax_config.CONFIG_KEY_INVENTORY`, and `tests/test_tax_config_lockstep.py` **fails** if any key
-drifts — a key added to the config but not documented here, a residue the engine consumes that is not
-inventoried, or an inventoried key the config no longer produces. **When you add or remove a residue
-key, edit both this table and `CONFIG_KEY_INVENTORY` in the same change.**
+Every **PDF-transcribed residue** key the consolidated `tax_config.json` carries is listed here. The
+values live per edition in `src/payette/assets/residue/<label>.json`, each with a `cite` (edition,
+page, step). This is the doc half of the **config-key ↔ tax-items lockstep**: the canonical key list
+lives in code as `engine/tax_config.CONFIG_KEY_INVENTORY`, and `tests/test_tax_config_lockstep.py`
+**fails** if any key drifts — a key added to the config but not documented here, a residue the engine
+consumes that is not inventoried, or an inventoried key the config no longer produces; it covers every
+residue file. **When you add or remove a residue key, edit both this table and `CONFIG_KEY_INVENTORY` in
+the same change.**
 
 | Config key | Handling | Source |
 |---|---|---|
-| `formula_constants.bpaf` | Provenance only (clawback not applied at source) | T4127 122nd ed., Ch.2 |
-| `formula_constants.bpamb` | Provenance only | T4127 122nd ed. (Manitoba BPA) |
+| `formula_constants.bpaf` | Provenance only (clawback not applied at source) | T4127, Ch.2 (BPAF formula; edition cited per file) |
+| `formula_constants.bpamb` | Provenance only | T4127 (Manitoba BPA; edition cited per file) |
 | `formula_constants.ontario_health_premium_tiers` | Consumed (ON Step-5 graduated schedule) | T4127 Step 5 |
 | `formula_constants.bc_tax_reduction` | Consumed (BC tax-reduction breakpoints) | T4127 Step 5 |
 | `formula_constants.alberta_k5p` | Consumed (Alberta supplemental credit K5P) | T4127 Step 5 |
 | `formula_constants.yukon_k4p` | Consumed (Yukon CEA credit K4P rate) | T4127 (Yukon K4P) |
-| `formula_constants.ontario_tax_reduction_per_dependant` | Consumed (ON factor-Y $554) | T4127 ON tax reduction (Form TD1ON) |
+| `formula_constants.ontario_tax_reduction_per_dependant` | Consumed (ON factor-Y per-dependant amount: $554 in 2026, $566 in 2027) | T4127 ON tax reduction (Form TD1ON) |
 | `formula_constants.employer_ei_multiplier` | Consumed (employer EI ×1.4) | CRA employer guide |
 | `quebec.brackets` | Consumed (Quebec income-tax brackets) | Revenu Québec TP-1015.F-V |
 | `quebec.basic_personal_amount` | Consumed | TP-1015.F-V |
@@ -418,7 +472,8 @@ Quebec is a **second engine** (`engine/quebec/`), reached only through
 Quebec provincial income tax, and **federal** tax with the Quebec Factor K2Q + 16.5% abatement. All
 figures are `Decimal` with CRA/RQ rounding. **QPP/QPP2/QPIP/Quebec-EI come from the CRA
 edition data** (`CraData.qpp/ei_qc/qpip`, the T4127 CSV Tables 8.3-8.8 already downloaded); **Quebec
-provincial income tax is transcribed from Revenu Québec** into `engine/quebec/params.py`.
+provincial income tax is transcribed from Revenu Québec** into the edition's residue file
+(`assets/residue/<label>.json`, `quebec` section).
 
 | Item | Handling | Value / cap (2026) | Version | Source |
 |---|---|---|---|---|
@@ -427,12 +482,24 @@ provincial income tax is transcribed from Revenu Québec** into `engine/quebec/p
 | QPIP employee | Calc | rate 0.430%; max insurable $103,000; max premium $442.90; **no exemption** | TP-1015.F-V p.7 §4.1 | Revenu Québec / CRA edition data |
 | QPIP employer | Calc | rate 0.602%; max premium $620.06 (= employee × employer_rate/employee_rate) | TP-1015.F-V §4.2 | `quebec_employer_qpip()` |
 | Quebec EI (reduced rate) | Calc | employee 1.30%; MIE $68,900; max $895.70; employer ×1.4 | ESDC/CEIC 2026 rate notice / CRA `ei_qc` | CRA edition data |
-| Quebec provincial income tax | Calc | brackets 14% / 19% (K $2,717) / 24% (K $8,151) / 25.75% (K $10,465); thresholds $54,345 / $108,680 / $132,245 | TP-1015.F-V (2026-01) p.5 | `engine/quebec/params.py` |
-| Quebec basic personal amount (E) | Calc | $18,952 (default); credit rate 14% | TP-1015.F-V p.5 / §2.1.1 p.16 | Config residue `quebec.*`; `engine/quebec/params.py` fallback |
-| Deduction for workers (H) | Calc | 6% of period gross, annual max $1,450 | TP-1015.F-V p.6 / §2.1.1 p.13 | Config residue `quebec.worker_deduction_*`; `engine/quebec/params.py` fallback |
+| Quebec provincial income tax | Calc | brackets 14% / 19% (K $2,717) / 24% (K $8,151) / 25.75% (K $10,465); thresholds $54,345 / $108,680 / $132,245 | TP-1015.F-V (2026-01) p.5 | Config residue `quebec.brackets` |
+| Quebec basic personal amount (E) | Calc | $18,952 (default); credit rate 14% | TP-1015.F-V p.5 / §2.1.1 p.16 | Config residue `quebec.*` |
+| Deduction for workers (H) | Calc | 6% of period gross, annual max $1,450 | TP-1015.F-V p.6 / §2.1.1 p.13 | Config residue `quebec.worker_deduction_*` |
 | Factor K2Q (federal credit) | Calc | R1 × [min(base QPP, $3,768.30) + min(Quebec EI, $895.70) + min(QPIP, $442.90)] | CRA T4127 (2026) "Factor K2 — Quebec" | `engine/quebec/calculator.py` (R1 + caps ✅ CSV) |
 | Quebec federal abatement / FTQ / Fondaction | Calc | 16.5% of T3 / 15% / 15% | CRA T4127 (2026) T1 step; TP-1015.F-V | Config residue `quebec.federal_abatement`/`ftq_rate`/`fondaction_rate` → `engine/quebec/calculator.py` |
 | FSS (health-services fund) employer contribution | **Collect** (operator rate) | floor 1.65% (services/other) / 1.25% (primary & manufacturing) for total payroll ≤ $1,000,000; ceiling 4.26% at ≥ $7,800,000; sliding interpolation between the thresholds **not RQ-verbatim → not computed** | TP-1015.G / RQ FSS rate pages (floor/ceiling/thresholds only) | `app_settings.fss_rate` → `services/rq_remittances.py` |
+
+**Quebec 2027 (TP-1015.F-V 2027-01; T4127 124th ed. for the CRA-sourced rows).**
+
+| Item | Handling | Value / cap (2027) | Source |
+|---|---|---|---|
+| QPP total rate | Calc | **6.30%** | CRA edition data |
+| QPIP | Calc | MIE **$106,000**; employee **0.43%**; employer **0.602%** | CRA edition data (`qpip`) |
+| Quebec EI | Calc | rate **1.29%**; MIE $70,800; employer ×1.4 | CRA edition data (`ei_qc`) |
+| Quebec provincial income tax | Calc | brackets 14% / 19% / 24% / 25.75% at thresholds **$0 / $56,055 / $112,105 / $136,410** (constants $0 / $2,802 / $8,408 / $10,795) | Config residue `quebec.brackets` |
+| Quebec basic personal amount (E) | Calc | **$19,549**; credit rate 14% | Config residue `quebec.basic_personal_amount` |
+| Deduction for workers (H) | Calc | 6%, annual max **$1,495** | Config residue `quebec.worker_deduction_*` |
+| Federal abatement / FTQ / Fondaction | Calc | 16.5% / 15% / 15% | Config residue `quebec.*` |
 
 **Revenu Québec periodic remittance.** The RQ source-deduction + employer-contribution
 remittance (form **TPZ-1015.R**) is tracked in the sibling **`rq_remittance`** table — a parallel to
@@ -451,7 +518,7 @@ Source: **TP-1015.G** / RQ "Frequency of Remittances".
 **Finding #I (RQ parameter availability):** Revenu Québec publishes these parameters **only** in PDF
 guides (TP-1015.F-V / TP-1015.TI-V) and the interactive **WebRAS** / downloadable **WinRAS**
 calculators — there is **no machine-readable feed**, so no downloader is feasible for the Quebec
-provincial-tax params; they are transcribed by hand (one edition per RQ Jan/Jul reissue) and
+provincial-tax params; they are transcribed by hand into one cited residue file per edition and
 WebRAS/WinRAS is used as an interactive validation oracle (`tools/webras_validate/`, dev-only).
 
 **Validation:** the engine reproduces the **worked examples printed in TP-1015.F-V** penny-for-penny
@@ -507,42 +574,51 @@ and July** (T4127 is reissued twice a year). Most CPP/EI/tax figures update auto
 operator downloads the new edition (the app reads them from the edition's CSVs) — the **audit** is
 confirming the operator has the current edition and that any code-side constants/doc values still match.
 
-| Figure | 2026 value | Auto from edition? | Re-check source |
-|---|---|---|---|
-| T4127 edition number / effective date | 122nd, Jan 1 2026 | n/a (operator downloads) | canada.ca T4127 |
-| CPP YMPE | $74,600 | ✅ CSV | T4127 Ch.6 |
-| CPP basic exemption | $3,500 | ✅ CSV | T4127 Ch.6 |
-| CPP2 YAMPE | $85,000 | ✅ CSV | T4127 Ch.6 |
-| EI max insurable earnings + rate + max premium | edition CSV | ✅ CSV | T4127 Ch.7 |
-| Employer EI multiplier | 1.4 | ✅ config residue (`formula_constants.employer_ei_multiplier`) | CRA employer guide |
-| Federal BPAF max/min + clawback band | $16,452 / $14,829 / $181,440–$258,482 | ✅ config residue `bpaf` — **provenance only** (not applied at source) | T4127 Ch.2 |
-| MB / other provincial BPA + clawbacks | $15,780 (MB) | ✅ config residue `bpamb` — **provenance only** (not applied at source) | T4127 |
-| ON surtax / Health Premium tiers | 20%/36%; cap $900 | ✅ config residue `ontario_health_premium_tiers` (OHP); surtax V1 ✅ CSV | T4127 Step 5 |
-| ON tax-reduction S2 base | $300 | ✅ CSV (Table 8.2) | T4127 |
-| **ON tax-reduction per-dependant amount (Y)** | **$554** (2026, browser-confirmed) | ✅ config residue (`ontario_tax_reduction_per_dependant`) | T4127 122nd, Ontario tax reduction (Form TD1ON) — **indexed annually** |
-| Prescribed-zone per-day rate (HD basis) | $11 / $22 per day | ❌ operator computes annual $ on TD1 | Income Tax Act (stable); TD1 p2 |
-| BC / AB / YT credit constants (S, K5P, K4P) | see §A | ✅ config residue (`bc_tax_reduction`/`alberta_k5p`/`yukon_k4p`) | T4127 |
-| Federal lowest rate (K2/K4 factor R1) | 14% | ✅ CSV (federal brackets[0].rate) | T4127 Ch.5 |
-| Claim-code range | 0–10 | ❌ constant | T4127 |
-| Automobile operating-cost rate | 34¢/km (2026) | ❌ **not in code** (benefit collected) | T4130 / Dept. of Finance annual auto-rate release |
-| Remitter AMWA thresholds | $25,000 / $100,000 | ❌ constant | T4001 Rev.25 |
-| Statutory-holiday dates (floating) | computed | ✅ computed | CRA *Public holidays* |
-| T4 XML schema version | 1.26 / 2026V4 | ❌ vendored XSD | CRA T4/T619 XSD bundle |
-| RC4120 / T4001 revision | Rev.25 | ❌ doc | canada.ca RC4120 / T4001 |
-| **QC** — QPP MPE / exemption / rate | $74,600 / $3,500 / 6.30% | ✅ CSV (`ei_qc`/`qpp`) | TP-1015.F-V p.7 |
-| **QC** — QPP2 AMPE / rate | $85,000 / 4% | ✅ CSV | TP-1015.F-V p.7 |
-| **QC** — QPIP MIE / ee rate / er rate | $103,000 / 0.430% / 0.602% | ✅ CSV (`qpip`) | TP-1015.F-V p.7 |
-| **QC** — Quebec EI rate / max | 1.30% / $895.70 | ✅ CSV (`ei_qc`) | ESDC/CEIC 2026 notice |
-| **QC** — provincial tax brackets / K / BPA | 14/19/24/25.75%; $18,952 | ✅ config residue `quebec.*`; falls back to `quebec/params.py` for a CSV-only edition | TP-1015.F-V p.5 (re-transcribe each RQ edition) |
-| **QC** — deduction for workers (H) max | 6% / $1,450 | ✅ config residue `quebec.worker_deduction_*` | TP-1015.F-V p.6 |
-| **QC** — federal abatement / FTQ / Fondaction | 16.5% / 15% / 15% | ✅ config residue `quebec.federal_abatement`/`ftq_rate`/`fondaction_rate`; K2Q caps ✅ CSV | CRA T4127 (Quebec) / TP-1015.F-V |
-| **QC** — FSS floor / ceiling / thresholds | 1.65%·1.25% / 4.26% / $1M·$7.8M | ❌ operator rate; doc only | RQ FSS rate page |
+| Figure | 2026 value | 2027 value | Auto from edition? | Re-check source |
+|---|---|---|---|---|
+| T4127 edition number / effective date | 122nd, Jan 1 2026 (123rd, July 2026) | 124th, Jan 1 2027 | n/a (operator downloads or fetches the signed config) | canada.ca T4127 |
+| CPP base rate | 4.95% | **4.75%** (total 5.75%; first additional 1%) | ✅ CSV | T4127 Ch.6 |
+| CPP YMPE | $74,600 | $76,700 | ✅ CSV | T4127 Ch.6 |
+| CPP basic exemption | $3,500 | $3,500 | ✅ CSV | T4127 Ch.6 |
+| CPP2 YAMPE | $85,000 | $87,400 (max $428) | ✅ CSV | T4127 Ch.6 |
+| EI max insurable earnings + rate + max premium | edition CSV | MIE $70,800; 1.64% | ✅ CSV | T4127 Ch.7 |
+| Employer EI multiplier | 1.4 | 1.4 | ✅ config residue (`formula_constants.employer_ei_multiplier`) | CRA employer guide |
+| Federal BPAF max/min + clawback band | $16,452 / $14,829 / $181,440–$258,482 | $16,879 / $15,214 / $186,157–$265,203 | ✅ config residue `bpaf` — **provenance only** (not applied at source) | T4127 Ch.2 |
+| MB / other provincial BPA + clawbacks | $15,780 (MB) | $15,780 (MB; clawback $200,000–$400,000) | ✅ config residue `bpamb` — **provenance only** (not applied at source) | T4127 |
+| ON surtax / Health Premium tiers | 20%/36%; cap $900 | tiers unchanged | ✅ config residue `ontario_health_premium_tiers` (OHP); surtax V1 ✅ CSV | T4127 Step 5 |
+| ON tax-reduction S2 base | $300 | — | ✅ CSV (Table 8.2) | T4127 |
+| **ON tax-reduction per-dependant amount (Y)** | **$554** | **$566** | ✅ config residue (`ontario_tax_reduction_per_dependant`) | T4127, Ontario tax reduction (Form TD1ON) — **indexed annually** |
+| Prescribed-zone per-day rate (HD basis) | $11 / $22 per day | — | ❌ operator computes annual $ on TD1 | Income Tax Act (stable); TD1 p2 |
+| BC reduction (low / high / rate) | $25,570 / $41,722 (Jan), $44,952 (July) / 3.56% | $25,570 / $44,952 / 3.56% | ✅ config residue `bc_tax_reduction` | T4127 Step 5 |
+| AB K5P threshold | $4,896 (×0.25) | $4,993.92 (×0.25) | ✅ config residue `alberta_k5p` | T4127 Step 5 |
+| YT K4P rate | 0.064 | 0.064 | ✅ config residue `yukon_k4p` | T4127 |
+| Federal lowest rate (K2/K4 factor R1) | 14% | — | ✅ CSV (federal brackets[0].rate) | T4127 Ch.5 |
+| Federal bracket thresholds | — | 0 / 60,044 / 120,088 / 186,157 / 265,203 | ✅ CSV (Table 8.1) | T4127 Ch.5 |
+| Claim-code range | 0–10 | 0–10 | ❌ constant | T4127 |
+| Automobile operating-cost rate | 34¢/km | **not yet published (2026-12-17)** | ❌ **not in code** (benefit collected) | T4130 / Dept. of Finance annual auto-rate release |
+| Federal TD1 | 2026 | **not yet published (2026-12-17)** | ❌ not in code | CRA TD1 |
+| Remitter AMWA thresholds | $25,000 / $100,000 | — | ❌ constant | T4001 (archived Rev.25; canada.ca payroll topic pages) |
+| Statutory-holiday dates (floating) | computed | computed | ✅ computed | CRA *Public holidays* |
+| T4 XML schema version | 1.27 / 2027V2 | nothing newer than 1.27 (1-27-1) | ❌ vendored XSD | CRA T4/T619 XSD bundle |
+| T4 Other Information code 96 | emitted | CRA accepts in e-filed returns from 2027-01-11 | ✅ operator-entered per slip | RC4120 (archived Rev.25; canada.ca payroll topic pages) |
+| RC4120 / T4001 revision | Rev.25 (archived) | Rev.25 (archived; content on the canada.ca payroll topic pages) | ❌ doc | canada.ca payroll topic pages |
+| **QC** — QPP MPE / exemption / rate | $74,600 / $3,500 / 6.30% | $76,700 / $3,500 / 6.30% | ✅ CSV (`ei_qc`/`qpp`) | TP-1015.F-V p.7 |
+| **QC** — QPP2 AMPE / rate | $85,000 / 4% | $87,400 / 4% | ✅ CSV | TP-1015.F-V p.7 |
+| **QC** — QPIP MIE / ee rate / er rate | $103,000 / 0.430% / 0.602% | $106,000 / 0.43% / 0.602% | ✅ CSV (`qpip`) | TP-1015.F-V p.7 |
+| **QC** — Quebec EI rate / max | 1.30% / $895.70 | 1.29% (MIE $70,800) | ✅ CSV (`ei_qc`) | ESDC/CEIC rate notice |
+| **QC** — provincial tax brackets / BPA | 14/19/24/25.75% at $0/54,345/108,680/132,245; $18,952 | 14/19/24/25.75% at $0/56,055/112,105/136,410; $19,549 | ✅ config residue `quebec.*` | TP-1015.F-V p.5 (re-transcribe each RQ edition) |
+| **QC** — deduction for workers (H) max | 6% / $1,450 | 6% / $1,495 | ✅ config residue `quebec.worker_deduction_*` | TP-1015.F-V p.6 |
+| **QC** — federal abatement / FTQ / Fondaction | 16.5% / 15% / 15% | 16.5% / 15% / 15% | ✅ config residue `quebec.federal_abatement`/`ftq_rate`/`fondaction_rate`; K2Q caps ✅ CSV | CRA T4127 (Quebec) / TP-1015.F-V |
+| **QC** — FSS floor / ceiling / thresholds | 1.65%·1.25% / 4.26% / $1M·$7.8M | — | ❌ operator rate; doc only | RQ FSS rate page |
+| **QC** — CNT max insurable / rate | — | $106,000 / 0.06% — **watch item, not in the app** | ❌ doc only | Revenu Québec |
+| **QC** — CNESST max insurable | — | $106,000 — **watch item, not in the app** | ❌ doc only | CNESST |
 
-> ✅ **config residue** = a PDF-transcribed value that now travels **in the edition's
+> ✅ **config residue** = a PDF-transcribed value that travels **in the edition's
 > `tax_config.json`** (`formula_constants` / `quebec` sections) and is threaded into the engine at the
 > boundary, so a future-year config recalculates faithfully and `validate_config_completeness` flags a
-> config that omits it. The cited seed values live in `engine/tax_config.py` (`_build_formula_constants`
-> / `_build_quebec_params`), the single source for both the assembled config and the CSV-only default.
+> config that omits it. The cited values live per edition in `src/payette/assets/residue/<label>.json`
+> (`engine/tax_config.py`: `load_residue` / `residue_labels`); a label with no file is refused and no
+> edition borrows another's values.
 > ⚠ = a value that lives in code/vendored defaults rather than the downloadable edition CSVs, so it
 > must be re-checked against source when the authority updates it. ❌ = a fixed constant/rule. Items
 > flagged with **no source in code**: the ROE payroll-extract XSD (provisional); the automobile
@@ -579,19 +655,19 @@ updater could poll these).
 
 | Tag | Document | Used for | Where |
 |---|---|---|---|
-| **T4127** | *Payroll Deductions Formulas* (122nd ed., Jan 1 2026) | Federal + provincial tax, CPP/CPP2/EI, credits, bonus | canada.ca T4127; reissued Jan + Jul |
+| **T4127** | *Payroll Deductions Formulas* (124th ed., Jan 1 2027; 123rd, July 2026; 122nd, Jan 1 2026) | Federal + provincial tax, CPP/CPP2/EI, credits, bonus | canada.ca T4127; reissued Jan + Jul |
 | **T4032** | *Payroll Deductions Tables* | lookup tables (reference only) | canada.ca T4032 |
-| **RC4120** (Rev.25) | *Employers' Guide — Filing the T4 Slip and Summary* | every T4 box, filing rules, Other Information codes | canada.ca RC4120 |
+| **RC4120** (Rev.25, archived) | *Employers' Guide — Filing the T4 Slip and Summary* | every T4 box, filing rules, Other Information codes | canada.ca payroll topic pages (CRA archived RC4120; content moved there) |
 | **T4130** | *Employers' Guide — Taxable Benefits and Allowances* | benefit taxability, box-14/CPP/EI treatment | canada.ca T4130 |
-| **T4001** (Rev.25) | *Employers' Guide — Payroll Deductions and Remittances* | remitter tiers, due dates | canada.ca T4001 |
+| **T4001** (Rev.25, archived) | *Employers' Guide — Payroll Deductions and Remittances* | remitter tiers, due dates | canada.ca payroll topic pages (CRA archived T4001; content moved there) |
 | **Dept. of Finance auto-rate release** | annual automobile deduction limits & per-km rates | auto operating-cost rate (34¢/km 2026) | canada.ca Finance news (annual, mid-January) |
-| **CRA T4/T619 XSD** (1.26 / 2026V4) | T4 e-filing schema | XML acceptance gate | vendored `t4.xsd` (provenance tracked internally) |
-| **CRA CSV manifest** | 21 rate/claim-code CSVs | engine rate data | `https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan…` (`engine/downloader.py`) |
+| **CRA T4/T619 XSD** (1.27 / 2027V2) | T4 e-filing schema | XML acceptance gate | vendored `t4.xsd` (provenance tracked internally) |
+| **CRA CSV manifest** | 21 rate/claim-code CSVs | engine rate data | `https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan…` and, for July reissues, `t4127-jul…` (`engine/downloader.py`: `manifest_for_label`, `_JULY_REISSUES`) |
 | **PDOC** | Payroll Deductions Online Calculator | validation oracle (dev only) | canada.ca PDOC; `tools/pdoc_validate/` |
 | **Payments Canada Standard 005** | CPA-005 EFT file spec | EFT file structure | Payments Canada; TD *EFT Customer Guide* |
 | **Service Canada ROE guides** | *How to complete the ROE* + *ROE Web User Requirements Appendix D* | ROE blocks/codes | Service Canada; ROE payroll-extract XSD ⚠ not yet vendored |
 | **asterling/T4127-Engine** | vendored engine + CSV URL list | calculation + data provenance | `https://github.com/asterling/T4127-Engine` |
-| **TP-1015.F-V** (2026-01) | Revenu Québec *Formulas to Calculate Source Deductions and Contributions* | Quebec provincial tax, QPP/QPP2/QPIP formula + params | revenuquebec.ca; reissued Jan + Jul; `engine/quebec/params.py` |
+| **TP-1015.F-V** (2027-01; 2026-01) | Revenu Québec *Formulas to Calculate Source Deductions and Contributions* | Quebec provincial tax, QPP/QPP2/QPIP formula + params | revenuquebec.ca; reissued Jan + Jul; `assets/residue/<label>.json` |
 | **TP-1015.G** | Revenu Québec *Guide for Employers* | Quebec remittance frequencies + due dates | revenuquebec.ca |
 | **RL-1.G-V / RLZ-1.S.G-V** | Revenu Québec *Guide to Filing the RL-1 Slip* / *…RL-1 Summary* | RL-1 boxes A–W + Sommaire | revenuquebec.ca; `output/rl1*.py` |
 | **RQ RL-1 XML spec / XSD** | RL-1 electronic-filing schema | RL-1 XML acceptance gate | **partner-gated (form SW-10-V)** — provisional tags until the official XSD is vendored |
@@ -605,34 +681,33 @@ Not every figure the engine needs is machine-readable. The 21 CRA CSVs (`thrrtsm
 carry rates/amounts as columns the loader parses directly (✅ CSV in the change-watch). A second class
 of values lives **only in the T4127/TP-1015 prose** (formula text, not a table) and must be
 **transcribed** into a cited residue — the downloadable-annual-tax-config pipeline treats these as a
-**curated residue step**, not a CSV parse. The engine reads this residue from the resolved edition
-config (`formula_constants`/`quebec`), seeded by `engine/tax_config.py` (`_build_formula_constants`
-/ `_build_quebec_params`); the in-code literals in `vendor/.../config.py` / `province_specific.py` /
-`engine/quebec/*` were removed. Known prose-transcribed items and how each was obtained:
+**curated residue step**, not a CSV parse. The values live in one cited file per edition,
+`src/payette/assets/residue/<label>.json`, merged into the edition's config
+(`formula_constants`/`quebec`) by `engine/tax_config.py`; the engine reads them from the resolved
+edition config. Known prose-transcribed items and how each was obtained:
 
 | Value | In CSV? | How obtained | Locator (for the annual re-transcribe) |
 |---|---|---|---|
-| Ontario tax-reduction **per-dependant amount (Y) = $554** (2026) | ❌ **No** | **Manually read from the live T4127 Ontario "tax reduction" formula and confirmed in a browser** — canada.ca **403s automated WebFetch**, so no scripted parse is possible; a human (or authenticated fetch) must read it | T4127 122nd, Ontario section: `S = lesser of (i) T4+V1; (ii) [2 × ($300 + Y)] − [T4+V1]`, where **Y = $554 × disabled dependants + $554 × dependants under 19** (from Form **TD1ON**). Base $300 = CSV S2. Config residue `ontario_tax_reduction_per_dependant`. **Indexed annually.** |
+| Ontario tax-reduction **per-dependant amount (Y) = $554** (2026), **$566** (2027) | ❌ **No** | **Manually read from the live T4127 Ontario "tax reduction" formula and confirmed in a browser** — canada.ca **403s automated WebFetch**, so no scripted parse is possible; a human (or authenticated fetch) must read it | T4127 122nd, Ontario section: `S = lesser of (i) T4+V1; (ii) [2 × ($300 + Y)] − [T4+V1]`, where **Y = $554 × disabled dependants + $554 × dependants under 19** (from Form **TD1ON**). Base $300 = CSV S2. Config residue `ontario_tax_reduction_per_dependant`. **Indexed annually.** |
 | Federal **BPAF** max/min + clawback band; **BPAMB** (MB) | ❌ No | transcribed from T4127 Ch.2 into config residue `bpaf`/`bpamb` — **provenance only** (not applied at source — the CSV claim-code K1 already carries the max BPA) | T4127 Ch.2 (BPAF dynamic formula) |
-| Quebec provincial brackets / K / BPA / worker deduction / abatement / FTQ / Fondaction | ❌ No | transcribed from TP-1015.F-V into config residue `quebec.*`, seeded by `_build_quebec_params`; `engine/quebec/params.py` is the CSV-only fallback | TP-1015.F-V p.5–6 |
+| Quebec provincial brackets / K / BPA / worker deduction / abatement / FTQ / Fondaction | ❌ No | transcribed from TP-1015.F-V into config residue `quebec.*` (`assets/residue/<label>.json`) | TP-1015.F-V p.5–6 |
 | Ontario Health Premium tiers; BC/AB/YT credit constants (bc_s / K5P / K4P); employer EI ×1.4 | ❌ No | transcribed from T4127 Step 5 / CRA employer guide into config residue (`ontario_health_premium_tiers`/`bc_tax_reduction`/`alberta_k5p`/`yukon_k4p`/`employer_ei_multiplier`), threaded into the vendored formulas at the boundary | T4127 Step 5 |
 
 **Pipeline implication.** The build pipeline cannot obtain the Ontario Y amount (or the
-other prose items) from the CSV manifest. It must either (a) carry a small **curated overrides file**
-re-verified against the T4127/TP-1015 prose each January/July, or (b) scrape the T4127 HTML behind an
-authenticated/allowed fetch (canada.ca blocks anonymous WebFetch). Whichever, flag each prose value for
-**manual re-confirmation per edition** — they change on the annual indexation and there is no CSV to
-catch a drift. This row is the checklist of what to re-read.
+other prose items) from the CSV manifest. It carries the curated per-edition residue file, re-verified
+against the T4127/TP-1015 prose each January/July (canada.ca blocks anonymous WebFetch, so a human
+reads the PDF). Each prose value needs **manual re-confirmation per edition** — they change on the
+annual indexation and there is no CSV to catch a drift. The PDOC/WebRAS gate is the proof. This table
+is the checklist of what to re-read.
 
 ---
 
 ## Schema-item history
 
-**Migrations flattened.** The project has no deployed databases yet, so the earlier
-incremental ALTER/rebuild migrations were collapsed into a single consolidated `0001 initial_schema`
-in `db/migrations.py` (the versioned/idempotent runner is retained for future changes). The table
-below is the **logical** history — which feature area each tax item originated in — not a live list of
-migration files.
+**Migrations.** `0001 initial_schema` in `db/migrations.py` is the flattened history of the earlier
+incremental migrations. Changes since then are forward migrations (`0002` adds
+`t4_slip.eligible_psw_income`). The table below is the **logical** history — which feature area each
+tax item originated in — not a live list of migration files.
 
 | Feature area | Tax items |
 |---|---|
@@ -651,20 +726,21 @@ migration files.
 | Quebec — T4 Boxes | `t4_slip` boxes 17/17A/55/56; `pay_line.qpip` / `employer_qpip` / `qpip_insurable_earnings` |
 | Quebec — RL-1 Output | (output only) `models/rl1.py`, `output/rl1*.py`; T4 box-22 federal/Quebec split |
 | Quebec — Remittances | `rq_remittance` table + indexes; `employer.rq_remitter_type`; `app_settings.fss_rate` |
+| T4 Other Information code 96 | `t4_slip.eligible_psw_income` (forward migration 0002; eligible personal support worker income, ≤ box 14) |
 | Further Slip Types (T4A) | `t4a_slip` table (T4A slip type — recipient identity + boxes 016/018/020/022/024/048, `report_type_code`) |
 | Pay-Schedule Anchor | `pay_schedule` table — **no tax item.** Pay-date scheduling rules only (dates: rule kind, weekday/ordinal/day-of-month anchors, period-derivation). No rate, threshold, box, tag, cap, benefit, code, or remitter rule; nothing touches money or the calculation/serialization paths. |
-| TD1 Profile Completeness | `employee.cpp_exempt_reason` / `ei_exempt_reason` (replace the `cpp_exempt`/`ei_exempt` booleans — now drive the period calc **and** box 28) + `cpt30_effective_date`; `prescribed_zone_deduction` (HD), `authorized_annual_deductions` (F1), `on_dependants_count` / `on_disabled_dependants_count` (Ontario factor Y), `no_income_tax`, `multiple_employers`; `DeductionRequest.on_dependants_children`/`on_dependants_disabled` (replace `dependants_for_reduction`); `tax_config.ONTARIO_TAX_REDUCTION_DEPENDANT_AMOUNT` (Y per-dependant $ = $554, cited residue row) |
+| TD1 Profile Completeness | `employee.cpp_exempt_reason` / `ei_exempt_reason` (replace the `cpp_exempt`/`ei_exempt` booleans — now drive the period calc **and** box 28) + `cpt30_effective_date`; `prescribed_zone_deduction` (HD), `authorized_annual_deductions` (F1), `on_dependants_count` / `on_disabled_dependants_count` (Ontario factor Y), `no_income_tax`, `multiple_employers`; `DeductionRequest.on_dependants_children`/`on_dependants_disabled` (replace `dependants_for_reduction`); the Ontario per-dependant amount (Y) as the cited residue key `ontario_tax_reduction_per_dependant` ($554 in 2026) |
 
 ---
 
-_Last updated: 2026-07-27 — Tax-Config Producer Pipeline. Added §H2 (the config-key ↔
+_Last updated: 2026-12-17 — 2027 anchors (T4127 124th ed., label `2027-01`) and the July 2026 (123rd) changes; residue moved to per-edition cited files under `assets/residue/`; July CSV manifest, tax-year guard, signed edition catalogue; T4 Other Information code 96 shipped. Prior: 2026-07-27 — Tax-Config Producer Pipeline. Added §H2 (the config-key ↔
 `CONFIG_KEY_INVENTORY` lockstep, enforced by `tests/test_tax_config_lockstep.py`) and §H3 (Ed25519
 signing / trust model). No tax figure changed. Prior: 2026-07-22 — TD1 Profile Completeness.
 Reclassified the CPP/EI exemptions from a manual box-28 flag to reason-coded inputs that drive **both**
 the period calc and box 28 (box 28 now whole-year-only; mid-year CPT30 prorates via `PM`); wired the
 previously-never-populated engine inputs HD (prescribed zone), F1 (authorized deductions) and the
 Ontario factor Y (dependant counts → per-dependant $ = **$554**, browser-confirmed vs live T4127, in
-`ONTARIO_TAX_REDUCTION_DEPENDANT_AMOUNT`); added the "no income tax" and "multiple employers" TD1
+the residue key `ontario_tax_reduction_per_dependant`); added the "no income tax" and "multiple employers" TD1
 flags. Corrects an earlier caption error: the F1 TD1 line is **"Reduction in tax deductions"** (not
 "Additional deductions"). Prior: Downloadable Annual Tax Config work (no tax item changed). Update
 this doc whenever a tax item is added or changed._

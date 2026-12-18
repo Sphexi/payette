@@ -22,7 +22,7 @@ import pytest
 from pydantic import ValidationError
 
 from payette.engine import interface
-from payette.engine.editions import Edition
+from payette.engine.editions import Edition, clear_edition_cache
 from payette.engine.interface import (
     QUEBEC,
     SUPPORTED_PAY_PERIODS,
@@ -50,7 +50,9 @@ def _bundle() -> interface._EditionBundle:
             ]
         )
     )
-    return interface._EditionBundle(cra=cra, constants=default_formula_constants(), quebec=None)
+    return interface._EditionBundle(
+        cra=cra, constants=default_formula_constants("2026-01"), quebec=None
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -266,6 +268,25 @@ def test_different_editions_are_cached_separately(
     jul = Edition(id=2, label="2026-07", effective_start=date(2026, 7, 1))
     interface._load_edition_bundle(jan, tmp_path)
     interface._load_edition_bundle(jul, tmp_path)
+    assert calls["n"] == 2
+
+
+def test_registering_an_edition_reloads_its_cached_data(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "2026-07").mkdir()
+    calls = {"n": 0}
+    monkeypatch.setattr(
+        interface,
+        "_load_cra_data",
+        lambda _d: (calls.__setitem__("n", calls["n"] + 1), object())[1],
+    )
+    jul = Edition(id=1, label="2026-07", effective_start=date(2026, 7, 1))
+    interface._load_edition_bundle(jul, tmp_path)
+
+    clear_edition_cache()
+    interface._load_edition_bundle(jul, tmp_path)
+
     assert calls["n"] == 2
 
 

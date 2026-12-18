@@ -1,31 +1,64 @@
 """Parse CRA CSV files into structured data."""
 
 import csv
+import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Optional
 
 from ..config import (
-    CRA_DATA_PATH, YR, Province, PROVINCE_TO_CRA_CODE, TABLE81_CODE_TO_PROVINCE,
+    CRA_DATA_PATH,
+    PROVINCE_TO_CRA_CODE,
+    TABLE81_CODE_TO_PROVINCE,
+    Province,
 )
 from .schema import (
-    CraData, JurisdictionParams, TaxBracket, V1Tier, ClaimCode,
-    CppParams, EiParams, QpipParams,
+    ClaimCode,
+    CppParams,
+    CraData,
+    EiParams,
+    JurisdictionParams,
+    QpipParams,
+    TaxBracket,
+    V1Tier,
 )
 
 
-def _parse_decimal(s: str) -> Optional[Decimal]:
+def _parse_decimal(s: str) -> Decimal | None:
     """Parse a CRA-formatted number string to Decimal.
 
     Handles: "58,523", "0.14", "58,523.00", "$1,234.56", "No claim amount", "", "�"
     """
-    s = s.strip().replace("$", "").replace(",", "").replace("\ufeff", "")
+    # Payette patch 3: CRA marks mid-year corrections with a trailing "*" footnote.
+    s = s.strip().replace("$", "").replace(",", "").replace("\ufeff", "").rstrip("*")
     if not s or s in ("No claim amount", "\ufffd", "�"):
         return None
     try:
         return Decimal(s)
     except InvalidOperation:
         return None
+
+
+# Payette patch 2: CRA names each CSV <stem>-<MM>-<YY>e.csv, and a July edition
+# reissues only the tables that changed (MM=07) beside the unchanged January ones
+# (MM=01), so files are located by stem rather than by a fixed month/year.
+_CSV_SUFFIX = re.compile(r"-(\d{2})-(\d{2})e\.csv$")
+
+
+def _find_csv(data_path: Path, stem: str, years: set[str]) -> Path:
+    """Return the one ``<stem>-MM-YYe.csv`` in ``data_path``, recording its year."""
+    matches = []
+    for path in data_path.glob(f"{stem}-*-*e.csv"):
+        suffix = _CSV_SUFFIX.search(path.name)
+        if suffix is not None and path.name[: suffix.start()] == stem:
+            matches.append((path, suffix.group(2)))
+    if not matches:
+        raise FileNotFoundError(f"No CRA CSV for {stem!r} in {data_path}")
+    if len(matches) > 1:
+        names = ", ".join(sorted(p.name for p, _ in matches))
+        raise ValueError(f"More than one CRA CSV for {stem!r} in {data_path}: {names}")
+    path, year = matches[0]
+    years.add(year)
+    return path
 
 
 def _read_csv(path: Path) -> list[list[str]]:
@@ -36,6 +69,28 @@ def _read_csv(path: Path) -> list[list[str]]:
     except UnicodeDecodeError:
         with open(path, encoding="cp1252") as f:
             return list(csv.reader(f))
+
+
+# Payette patch 3: brackets are read column by column. The 2027 table leaves the
+# first income threshold blank for some provinces where earlier years print 0;
+# the first bracket always starts at $0, but a blank anywhere else is an error.
+def _bracket_columns(jurisdiction: str, row_a: list[str], row_r: list[str],
+                     row_k: list[str]) -> list[TaxBracket]:
+    width = max(len(row_a), len(row_r), len(row_k))
+    cells = [row + [""] * (width - len(row)) for row in (row_a, row_r, row_k)]
+    brackets: list[TaxBracket] = []
+    for col in range(2, width):
+        threshold, rate, constant = (_parse_decimal(row[col]) for row in cells)
+        if threshold is None and rate is None and constant is None:
+            continue
+        if threshold is None and col == 2:
+            threshold = Decimal("0")
+        if threshold is None or rate is None or constant is None:
+            raise ValueError(
+                f"Table 8.1 row for {jurisdiction} has an incomplete bracket in column {col + 1}"
+            )
+        brackets.append(TaxBracket(threshold=threshold, rate=rate, constant=constant))
+    return brackets
 
 
 def _load_brackets(path: Path) -> tuple[JurisdictionParams, dict[str, JurisdictionParams]]:
@@ -61,21 +116,7 @@ def _load_brackets(path: Path) -> tuple[JurisdictionParams, dict[str, Jurisdicti
             i += 1
             continue
 
-        # Parse bracket values from columns 2 onward
-        thresholds = [_parse_decimal(v) for v in row_a[2:] if v.strip()]
-        rates = [_parse_decimal(v) for v in row_r[2:] if v.strip()]
-        constants = [_parse_decimal(v) for v in row_k[2:] if v.strip()]
-
-        # Filter out None values (empty trailing columns)
-        thresholds = [t for t in thresholds if t is not None]
-        rates = [r for r in rates if r is not None]
-        constants = [c for c in constants if c is not None]
-
-        n = min(len(thresholds), len(rates), len(constants))
-        brackets = [
-            TaxBracket(threshold=thresholds[j], rate=rates[j], constant=constants[j])
-            for j in range(n)
-        ]
+        brackets = _bracket_columns(jurisdiction, row_a, row_r, row_k)
 
         if jurisdiction == "Federal":
             federal.brackets = brackets
@@ -196,25 +237,25 @@ def _load_claim_codes(path: Path) -> list[ClaimCode]:
     return codes
 
 
-def _load_cpp(data_path: Path) -> tuple[CppParams, CppParams]:
+def _load_cpp(data_path: Path, years: set[str]) -> tuple[CppParams, CppParams]:
     """Load all 4 CPP CSV files and build CPP and QPP params."""
     # Table 8.3 - total
-    ttl = _read_csv(data_path / f"cpp-qpp-ttl-01-{YR}e.csv")
+    ttl = _read_csv(_find_csv(data_path, "cpp-qpp-ttl", years))
     cpp_ttl = ttl[3]  # CPP row (skip title, header, sub-header)
     qpp_ttl = ttl[4]
 
     # Table 8.4 - base
-    br = _read_csv(data_path / f"cpp-qpp-br-01-{YR}e.csv")
+    br = _read_csv(_find_csv(data_path, "cpp-qpp-br", years))
     cpp_br = br[2]  # CPP row
     qpp_br = br[3]
 
     # Table 8.5 - first additional
-    addntl = _read_csv(data_path / f"cpp-qpp-addntl-01-{YR}e.csv")
+    addntl = _read_csv(_find_csv(data_path, "cpp-qpp-addntl", years))
     cpp_addntl = addntl[2]
     qpp_addntl = addntl[3]
 
     # Table 8.6 - second additional
-    scnd = _read_csv(data_path / f"cpp-qpp-scnd-addntl-01-{YR}e.csv")
+    scnd = _read_csv(_find_csv(data_path, "cpp-qpp-scnd-addntl", years))
     cpp_scnd = scnd[2]
     qpp_scnd = scnd[3]
 
@@ -234,12 +275,15 @@ def _load_cpp(data_path: Path) -> tuple[CppParams, CppParams]:
             max_second_additional=_parse_decimal(scnd_row[5]),
         )
 
-    return _build(cpp_ttl, cpp_br, cpp_addntl, cpp_scnd), _build(qpp_ttl, qpp_br, qpp_addntl, qpp_scnd)
+    return (
+        _build(cpp_ttl, cpp_br, cpp_addntl, cpp_scnd),
+        _build(qpp_ttl, qpp_br, qpp_addntl, qpp_scnd),
+    )
 
 
-def _load_ei(data_path: Path) -> tuple[EiParams, EiParams]:
+def _load_ei(data_path: Path, years: set[str]) -> tuple[EiParams, EiParams]:
     """Load EI parameters (non-QC and QC)."""
-    rows = _read_csv(data_path / f"ei-01-{YR}e.csv")
+    rows = _read_csv(_find_csv(data_path, "ei", years))
     # Row 2 = Canada except QC, Row 3 = QC
 
     def _build(row) -> EiParams:
@@ -254,9 +298,9 @@ def _load_ei(data_path: Path) -> tuple[EiParams, EiParams]:
     return _build(rows[2]), _build(rows[3])
 
 
-def _load_qpip(data_path: Path) -> QpipParams:
+def _load_qpip(data_path: Path, years: set[str]) -> QpipParams:
     """Load QPIP parameters."""
-    rows = _read_csv(data_path / f"qpip-01-{YR}e.csv")
+    rows = _read_csv(_find_csv(data_path, "qpip", years))
     row = rows[2]
     return QpipParams(
         max_insurable=_parse_decimal(row[1]),
@@ -268,40 +312,49 @@ def _load_qpip(data_path: Path) -> QpipParams:
 
 
 def load_cra_data(data_path: Path = CRA_DATA_PATH) -> CraData:
-    """Load all CRA CSV data into a CraData structure."""
+    """Load all CRA CSV data into a CraData structure.
+
+    Raises:
+        FileNotFoundError: If a table's CSV is missing.
+        ValueError: If a table has more than one CSV, or the CSVs span more than
+            one tax year.
+    """
     data = CraData()
+    years: set[str] = set()
 
     # Table 8.1 - brackets
     data.federal, data.provinces = _load_brackets(
-        data_path / f"rtsncmtrshldcnstnt-01-{YR}e.csv"
+        _find_csv(data_path, "rtsncmtrshldcnstnt", years)
     )
 
     # Table 8.2 - other rates
     data.outside_canada = _load_other_rates(
-        data_path / f"thrrtsmnts-01-{YR}e.csv",
+        _find_csv(data_path, "thrrtsmnts", years),
         data.federal,
         data.provinces,
     )
 
     # Claim codes - federal
     data.federal_claim_codes = _load_claim_codes(
-        data_path / f"cc-fd-01-{YR}e.csv"
+        _find_csv(data_path, "cc-fd", years)
     )
 
     # Claim codes - provincial
     for prov in Province:
         cra_code = PROVINCE_TO_CRA_CODE[prov]
         data.provincial_claim_codes[prov.value] = _load_claim_codes(
-            data_path / f"cc-{cra_code}-01-{YR}e.csv"
+            _find_csv(data_path, f"cc-{cra_code}", years)
         )
 
     # CPP/QPP
-    data.cpp, data.qpp = _load_cpp(data_path)
+    data.cpp, data.qpp = _load_cpp(data_path, years)
 
     # EI
-    data.ei, data.ei_qc = _load_ei(data_path)
+    data.ei, data.ei_qc = _load_ei(data_path, years)
 
     # QPIP
-    data.qpip = _load_qpip(data_path)
+    data.qpip = _load_qpip(data_path, years)
 
+    if len(years) != 1:
+        raise ValueError(f"CRA CSVs in {data_path} span several tax years: {sorted(years)}")
     return data

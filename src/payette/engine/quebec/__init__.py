@@ -34,16 +34,9 @@ Data provenance (no invented tax logic)
 
 from __future__ import annotations
 
-from payette.engine.quebec.params import (
-    QUEBEC_TAX_EDITIONS,
-    QuebecTaxBracket,
-    QuebecTaxParams,
-    resolve_quebec_tax_params,
-)
+from payette.engine.quebec.params import QuebecTaxBracket, QuebecTaxParams
 
 __all__ = [
-    "QUEBEC_TAX_EDITIONS",
     "QuebecTaxBracket",
     "QuebecTaxParams",
-    "resolve_quebec_tax_params",
 ]

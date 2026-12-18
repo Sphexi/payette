@@ -197,7 +197,7 @@ def _run_pdoc(
     Cached PDOC figures let ordinary runs compare offline; ``--refresh-golden``
     re-queries PDOC live (Selenium + a browser) and updates the cache.
     """
-    from tools.pdoc_validate.pdoc_harness import DEFAULT_CASES, query_pdoc
+    from tools.pdoc_validate.pdoc_harness import DEFAULT_CASES, pay_date_for, query_pdoc
 
     golden: dict[str, dict[str, str]] = {}
     if _GOLDEN_PATH.exists():
@@ -218,11 +218,11 @@ def _run_pdoc(
     checked = 0
 
     for case in DEFAULT_CASES:
-        key = f"{case.province}:{case.pay_period}:{case.gross}"
+        key = f"{edition.label}:{case.province}:{case.pay_period}:{case.gross}"
         cached = golden.get(key)
         if cached is None or refresh:
             try:
-                result = query_pdoc(case, browser=browser)
+                result = query_pdoc(case, pay_date_for(edition.label), browser=browser)
             except Exception as exc:
                 print(f"  PDOC query skipped for {key}: {exc}")
                 continue

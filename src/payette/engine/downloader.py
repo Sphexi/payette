@@ -23,12 +23,9 @@ The authoritative list of the 21 CRA CSV URLs comes from the
 ``engine/vendor/``). Every URL traces to that source (no invented tax/file
 logic); all 21 were validated live against canada.ca (see
 ``documentation/engine-validation.md``).
-:data:`CRA_CSV_MANIFEST` is populated with the January 2026 edition's 21
-``(filename, url)`` entries and :data:`MANIFEST_POPULATED` is ``True``.
-
-Callers download the default (2026-01) edition by omitting ``manifest=``; a
-different edition (e.g. 2026-07) is downloaded by passing its own manifest via
-``download_edition(..., manifest=...)`` (see the manifest builder below). If a
+:func:`manifest_for_label` derives an edition's 21 ``(filename, url)`` entries
+from its ``YYYY-01`` / ``YYYY-07`` label; callers may pass ``manifest=``
+explicitly instead. If a
 caller ever passes an *empty* manifest,
 :func:`download_edition` raises :class:`EmptyManifestError` before any network
 call is attempted.
@@ -126,9 +123,8 @@ class EditionAlreadyExistsError(DownloaderError):
 class EmptyManifestError(DownloaderError):
     """Raised when :func:`download_edition` is called with no manifest entries.
 
-    The default :data:`CRA_CSV_MANIFEST` is populated, so this only fires when a
-    caller passes an explicitly empty ``manifest=``. Raised before any network
-    call.
+    Fires only when a caller passes an explicitly empty ``manifest=``. Raised
+    before any network call.
     """
 
 
@@ -181,14 +177,6 @@ class ManifestEntry:
 #                     non-standard codes `nv` for Nunavut and `pei` for PEI)
 #   rate files:       8 CPP/EI/threshold CSVs
 # where <YR> is the two-digit year ("26" for 2026).
-#
-# NOTE (edition/year): the filenames embed the
-# two-digit year and the base path embeds "-jan". This manifest is the 2026-01
-# edition. A later edition (2026-07, 2027-01, ...) has its own manifest built
-# from the same pattern with the right year/half; the edition-aware wrapper
-# generalises this. Callers download a specific edition by passing the
-# matching manifest to :func:`download_edition`.
-_T4127_CSV_BASE = "https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-jan"
 
 # Jurisdiction codes as they appear in CRA claim-code CSV filenames (order is
 # federal first, then provinces/territories). `nv` = Nunavut, `pei` = PEI.
@@ -221,56 +209,61 @@ _RATE_CSV_STEMS: tuple[str, ...] = (
 )
 
 
-def _build_t4127_manifest(year_two_digit: str) -> tuple[ManifestEntry, ...]:
-    """Build the 21-entry T4127 CSV manifest for a two-digit year.
+_T4127_BASE = "https://www.canada.ca/content/dam/cra-arc/formspubs/pub"
 
-    Args:
-        year_two_digit: The two-digit year embedded in CRA filenames (e.g.
-            ``"26"`` for 2026).
 
-    Returns:
-        The 13 claim-code CSVs followed by the 8 rate CSVs as
-        :class:`ManifestEntry` values, each with a bare ``filename`` and its
-        canada.ca ``url``.
-    """
+def _january_files(year_two_digit: str) -> dict[str, str]:
     names = [f"cc-{code}-01-{year_two_digit}e.csv" for code in _CLAIM_CODE_JURISDICTIONS]
     names += [f"{stem}-01-{year_two_digit}e.csv" for stem in _RATE_CSV_STEMS]
-    return tuple(ManifestEntry(filename=n, url=f"{_T4127_CSV_BASE}/{n}") for n in names)
+    return {name: f"t4127-jan/{name}" for name in names}
 
 
-def manifest_for_edition(half: str, year_two_digit: str) -> tuple[ManifestEntry, ...]:
-    """Return the 21-entry T4127 CSV manifest for an edition half + two-digit year.
+# A July edition reissues only the tables that changed, beside the January files, and
+# CRA has renamed the reissued rate tables; each July edition is therefore listed
+# explicitly. Keys are the local names the loader expects, values the CRA paths.
+_JULY_REISSUES: dict[str, dict[str, str]] = {
+    "2026-07": {
+        "cc-bc-01-26e.csv": "",
+        "cc-nl-01-26e.csv": "",
+        "rtsncmtrshldcnstnt-01-26e.csv": "",
+        "thrrtsmnts-01-26e.csv": "",
+        "cc-bc-07-26e.csv": "t4127-jul/cc-bc-07-26e.csv",
+        "cc-nl-07-26e.csv": "t4127-jul/cc-nl-07-26e.csv",
+        "rtsncmtrshldcnstnt-07-26e.csv": "t4127-jul/rates-income-thresholds-constants-26e.csv",
+        "thrrtsmnts-07-26e.csv": "t4127-jul/other-rates-amounts-26e.csv",
+    },
+}
 
-    The producer-side counterpart to :data:`CRA_CSV_MANIFEST`: the
-    ``build-tax-config`` pipeline builds a specific edition (e.g. the July reissue)
-    by naming its ``half`` and year. CRA changes the ``-jan``/``-jul`` base path
-    between the two half-year issues, so the half selects the base segment.
 
-    Args:
-        half: ``"jan"`` or ``"jul"`` — the CRA half-year base-path segment.
-        year_two_digit: The two-digit year in CRA filenames (e.g. ``"26"``).
+def manifest_for_label(label: str) -> tuple[ManifestEntry, ...]:
+    """Return the 21-entry T4127 CSV manifest for a ``YYYY-01`` or ``YYYY-07`` edition.
 
-    Returns:
-        The 13 claim-code CSVs followed by the 8 rate CSVs.
+    An empty path in a July reissue table removes the January file it replaces.
 
     Raises:
-        DownloaderError: If ``half`` is not ``"jan"`` or ``"jul"``.
+        DownloaderError: If the label is not a January or July edition label, or is a
+            July edition whose reissued files are not yet listed.
     """
-    if half not in ("jan", "jul"):
-        raise DownloaderError(f"Unknown CRA edition half {half!r}; expected 'jan' or 'jul'")
-    base = f"https://www.canada.ca/content/dam/cra-arc/formspubs/pub/t4127-{half}"
-    names = [f"cc-{code}-01-{year_two_digit}e.csv" for code in _CLAIM_CODE_JURISDICTIONS]
-    names += [f"{stem}-01-{year_two_digit}e.csv" for stem in _RATE_CSV_STEMS]
-    return tuple(ManifestEntry(filename=n, url=f"{base}/{n}") for n in names)
-
-
-# The active default manifest: the January 2026 edition (21 CSVs).
-CRA_CSV_MANIFEST: tuple[ManifestEntry, ...] = _build_t4127_manifest("26")
-
-# Explicit flag mirroring ``bool(CRA_CSV_MANIFEST)``, kept as its own module
-# constant so callers have a single obvious name to check for "is the real
-# manifest in place yet". Populated alongside :data:`CRA_CSV_MANIFEST`.
-MANIFEST_POPULATED: bool = True
+    year, sep, month = label.partition("-")
+    if not sep or month not in ("01", "07") or len(year) != 4 or not year.isdigit():
+        raise DownloaderError(
+            f"Edition label {label!r} is not a CRA January or July edition (YYYY-01 / YYYY-07)"
+        )
+    files = _january_files(year[2:])
+    if month == "07":
+        reissue = _JULY_REISSUES.get(label)
+        if reissue is None:
+            raise DownloaderError(
+                f"The files CRA reissued for the {label} edition are not known to this version"
+            )
+        for name, path in reissue.items():
+            if path:
+                files[name] = path
+            else:
+                del files[name]
+    return tuple(
+        ManifestEntry(filename=name, url=f"{_T4127_BASE}/{path}") for name, path in files.items()
+    )
 
 
 def _validate_filename(filename: str) -> None:
@@ -419,9 +412,8 @@ def download_edition(
     Args:
         label: The effective-date label for the edition, e.g. ``"2026-01"``.
         effective_start: The date the edition takes effect.
-        manifest: The ``(filename, url)`` entries to fetch. Defaults to
-            :data:`CRA_CSV_MANIFEST` when omitted; pass an explicit manifest in
-            tests or when a caller needs a different manifest.
+        manifest: The ``(filename, url)`` entries to fetch. Derived from ``label``
+            (:func:`manifest_for_label`) when omitted.
         cra_data_dir: Root directory CRA editions are stored under. Defaults to
             ``get_settings().cra_data_dir``.
         db_path: Optional database target, forwarded to
@@ -463,9 +455,10 @@ def download_edition(
         The newly persisted :class:`~payette.engine.editions.Edition`.
 
     Raises:
-        EmptyManifestError: If an explicitly empty ``manifest=`` is supplied
-            (the default :data:`CRA_CSV_MANIFEST` is populated). Raised
-            immediately, before any network call.
+        EmptyManifestError: If an explicitly empty ``manifest=`` is supplied.
+            Raised immediately, before any network call.
+        DownloaderError: If ``manifest`` is omitted and ``label`` is not a
+            ``YYYY-01`` / ``YYYY-07`` label.
         EditionAlreadyExistsError: If ``label`` is already registered, if
             ``cra_data_dir/<label>/`` already exists, or if a concurrent
             registration is detected after a successful download.
@@ -474,12 +467,9 @@ def download_edition(
         DownloadCancelledError: If ``cancel_requested`` returns ``True`` before
             all files are fetched. No partial state is left behind.
     """
-    active_manifest = CRA_CSV_MANIFEST if manifest is None else manifest
+    active_manifest = manifest_for_label(label) if manifest is None else manifest
     if not active_manifest:
-        raise EmptyManifestError(
-            "No CRA download manifest configured (CRA_CSV_MANIFEST is empty); "
-            "pass manifest= explicitly to download an edition."
-        )
+        raise EmptyManifestError("An empty CRA download manifest was supplied.")
     # The label becomes a directory name (and a temp-dir prefix) under the CRA-data
     # root, so validate it for path safety before any path is built (immutability
     # is enforced below; this guards against traversal from an unsafe label).
@@ -679,7 +669,7 @@ def fetch_edition_csvs(
 
     Args:
         dest_dir: Directory the CSVs are written into (created if needed).
-        manifest: The edition's CSV manifest (see :func:`manifest_for_edition`).
+        manifest: The edition's CSV manifest (see :func:`manifest_for_label`).
         client: An optional pre-built ``httpx.Client``; one is created and closed
             when omitted.
         timeout_seconds: Per-request timeout for a created client.

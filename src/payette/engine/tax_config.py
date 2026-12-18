@@ -19,7 +19,7 @@ This module defines the **single consolidated config artifact** that carries
 (``<cra_data_dir>/<label>/tax_config.json``). It is:
 
 * **produced** at download time (``engine.downloader`` assembles it from the
-  parsed CSVs + the residue constants below) — the file that will eventually be
+  parsed CSVs + the edition's bundled residue file) — the file that will eventually be
   the whole downloadable package;
 * **importable** from disk so a hand-edited version can
   be registered without an app build;
@@ -39,8 +39,9 @@ PDF-transcribed residue from the resolved config too: :func:`formula_constants_f
 sections into a :class:`FormulaConstants` / a
 :class:`~payette.engine.quebec.params.QuebecTaxParams`, which
 :mod:`payette.engine.interface` threads into the vendored formulas at the boundary.
-A CSV-only edition (no config) falls back to the cited defaults
-(:func:`default_formula_constants`), so both paths stay penny-for-penny. A
+A CSV-only edition (no config) falls back to the bundled residue for its own label
+(:func:`default_formula_constants`), so both paths stay penny-for-penny; a label
+with no bundled residue is refused. A
 future-year config's edited residue is therefore honoured, and a config missing a
 consumed residue value is flagged by :func:`validate_config_completeness`.
 The province-specific / credit literals that used to live in the vendored code have
@@ -53,12 +54,14 @@ CRA PDOC), so no formula consumes them.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from payette.engine.editions import InvalidEditionLabelError, validate_edition_label
 from payette.engine.quebec.params import QuebecTaxBracket, QuebecTaxParams
 from payette.engine.vendor.payroll_calc.config import (
     FormulaResidue,
@@ -74,6 +77,7 @@ from payette.engine.vendor.payroll_calc.data.schema import (
     TaxBracket,
     V1Tier,
 )
+from payette.paths import bundled_assets_dir
 
 # The schema version of the consolidated config format. Bump on any
 # backwards-incompatible change to the JSON structure below.
@@ -82,21 +86,6 @@ SCHEMA_VERSION = 1
 # The on-disk filename of the consolidated config within an edition directory
 # (``<cra_data_dir>/<label>/tax_config.json``).
 TAX_CONFIG_FILENAME = "tax_config.json"
-
-# Ontario tax-reduction per-dependant amount (T4127 factor Y). The
-# figure is the SAME for a dependent child under 19 and for a dependant with a mental
-# or physical infirmity (a dependant who is both is counted in both categories). It is
-# NOT present in the CRA CSVs (it lives in the T4127 Ontario "tax reduction" prose), so
-# it is a cited PDF-transcribed residue value carried in the edition config
-# (_build_formula_constants → ``ontario_tax_reduction_per_dependant``) and consumed at
-# the calculation boundary (engine.interface._ontario_y) from the resolved
-# :class:`FormulaConstants` — the same treatment as the BC/Alberta
-# province constants. Value confirmed against the live T4127 122nd ed. Ontario
-# tax-reduction formula (2026: Y = $554 per disabled dependant + $554 per dependant
-# under 19, from Form TD1ON; the S2 basic amount $300 comes from the CSV). Indexed
-# annually — re-verify each edition.
-_T4127_ON_REDUCTION = "T4127 122nd ed., Ontario tax reduction (per-dependant amount, Form TD1ON)"
-_T4127_YUKON_K4P = "T4127 122nd ed., Yukon Canada Employment Amount credit (K4P rate)"
 
 
 # ---------------------------------------------------------------------------
@@ -351,126 +340,81 @@ class TaxConfig(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# The PDF-transcribed residue, each field cited.
+# The PDF-transcribed residue, one cited data file per edition label under
+# ``assets/residue/<label>.json``. A label with no file has no residue: building or
+# calculating with it is refused rather than borrowing another edition's values.
 # ---------------------------------------------------------------------------
-_T4127_BPAF = "T4127 122nd ed., Ch.2 (BPAF dynamic formula)"
-_T4127_STEP5 = "T4127 122nd ed., Step 5 (province-specific)"
-_TP1015 = "Revenu Québec TP-1015.F-V (2026-01), p.5-6"
+RESIDUE_DIRNAME = "residue"
 
 
-def _build_formula_constants() -> dict[str, object]:
-    """The federal/provincial PDF-transcribed residue for the 2026-01 edition.
+class ResidueUnavailableError(ValueError):
+    """Raised when no transcribed residue exists for an edition label."""
 
-    This is the **single cited source** of the residue values: :func:`assemble_tax_config`
-    writes them into every edition's ``tax_config.json`` and the engine reads them from
-    the resolved config; a CSV-only edition falls back to the same values
-    via :func:`default_formula_constants`. The ``bpaf``/``bpamb`` entries are retained
-    for provenance only — the income-tested BPA clawback is deliberately **not** applied
-    at source (the CSV claim-code ``K1`` carries the maximum BPA; confirmed correct
-    against CRA PDOC), so no formula consumes them.
+    def __init__(self, label: str, problem: str | None = None) -> None:
+        self.label = label
+        reason = (
+            f"The bundled T4127/TP-1015 residue for edition {label!r} is unreadable ({problem})"
+            if problem
+            else f"No transcribed T4127/TP-1015 residue is bundled for edition {label!r}"
+        )
+        super().__init__(f"{reason}; import the signed tax configuration for {label}")
+
+
+@dataclass(frozen=True)
+class EditionResidue:
+    """One edition's PDF-transcribed residue, as stored in its data file."""
+
+    label: str
+    effective_start: date
+    source_edition: str
+    formula_constants: dict[str, object]
+    quebec: dict[str, object]
+
+
+def _residue_dir() -> Path:
+    return bundled_assets_dir() / RESIDUE_DIRNAME
+
+
+def residue_labels() -> tuple[str, ...]:
+    """Return every edition label with bundled residue, oldest first."""
+    return tuple(
+        sorted(path.stem for path in _residue_dir().glob("*.json") if _is_valid_label(path.stem))
+    )
+
+
+def _is_valid_label(name: str) -> bool:
+    try:
+        validate_edition_label(name)
+    except InvalidEditionLabelError:
+        return False
+    return True
+
+
+def load_residue(label: str) -> EditionResidue:
+    """Return the transcribed residue for ``label``.
+
+    Raises:
+        ResidueUnavailableError: If no residue file exists for ``label``, or the
+            file names a different label.
     """
-    return {
-        # BPAF/BPAMB — provenance only (not applied at source; see the docstring).
-        # Kept cited so a future maintainer has the band values.
-        "bpaf": {
-            "max": CitedValue(value=Decimal("16452"), cite=_T4127_BPAF).model_dump(mode="json"),
-            "min": CitedValue(value=Decimal("14829"), cite=_T4127_BPAF).model_dump(mode="json"),
-            "clawback_start": CitedValue(value=Decimal("181440"), cite=_T4127_BPAF).model_dump(
-                mode="json"
-            ),
-            "clawback_end": CitedValue(value=Decimal("258482"), cite=_T4127_BPAF).model_dump(
-                mode="json"
-            ),
-            "clawback_amount": CitedValue(value=Decimal("1623"), cite=_T4127_BPAF).model_dump(
-                mode="json"
-            ),
-            "clawback_range": CitedValue(value=Decimal("77042"), cite=_T4127_BPAF).model_dump(
-                mode="json"
-            ),
-        },
-        "bpamb": {
-            "max": CitedValue(value=Decimal("15780"), cite="T4127 122nd ed. (BPAMB)").model_dump(
-                mode="json"
-            ),
-            "clawback_start": CitedValue(
-                value=Decimal("200000"), cite="T4127 122nd ed. (BPAMB)"
-            ).model_dump(mode="json"),
-            "clawback_end": CitedValue(
-                value=Decimal("400000"), cite="T4127 122nd ed. (BPAMB)"
-            ).model_dump(mode="json"),
-        },
-        # Ontario Health Premium graduated schedule (province_specific.ontario_v2).
-        "ontario_health_premium_tiers": [
-            {"upper": "20000", "base": "0", "rate": "0", "cap": "0", "cite": _T4127_STEP5},
-            {"upper": "36000", "base": "0", "rate": "0.06", "cap": "300", "cite": _T4127_STEP5},
-            {"upper": "48000", "base": "300", "rate": "0.06", "cap": "450", "cite": _T4127_STEP5},
-            {"upper": "72000", "base": "450", "rate": "0.25", "cap": "600", "cite": _T4127_STEP5},
-            {"upper": "200000", "base": "600", "rate": "0.25", "cap": "750", "cite": _T4127_STEP5},
-            {"upper": None, "base": "750", "rate": "0.25", "cap": "900", "cite": _T4127_STEP5},
-        ],
-        # BC tax reduction breakpoints (province_specific.bc_s).
-        "bc_tax_reduction": {
-            "low": CitedValue(value=Decimal("25570"), cite=_T4127_STEP5).model_dump(mode="json"),
-            "high": CitedValue(value=Decimal("41722"), cite=_T4127_STEP5).model_dump(mode="json"),
-            "rate": CitedValue(value=Decimal("0.0356"), cite=_T4127_STEP5).model_dump(mode="json"),
-        },
-        # Alberta supplemental credit K5P (credits.calc_k5p_alberta).
-        "alberta_k5p": {
-            "threshold": CitedValue(value=Decimal("4896"), cite=_T4127_STEP5).model_dump(
-                mode="json"
-            ),
-            "rate": CitedValue(value=Decimal("0.25"), cite=_T4127_STEP5).model_dump(mode="json"),
-        },
-        # Yukon Canada Employment Amount credit rate K4P (credits.calc_k4p_yukon).
-        "yukon_k4p": {
-            "rate": CitedValue(value=Decimal("0.064"), cite=_T4127_YUKON_K4P).model_dump(
-                mode="json"
-            ),
-        },
-        # Ontario tax-reduction per-dependant amount (factor Y). NOT in
-        # the CSVs; consumed at the calculation boundary (interface._ontario_y). Same
-        # figure for a dependent child under 19 and an infirm dependant (the S2 basic
-        # amount $300 is CSV-sourced, Table 8.2). Mirrors the app constant
-        # ONTARIO_TAX_REDUCTION_DEPENDANT_AMOUNT.
-        "ontario_tax_reduction_per_dependant": CitedValue(
-            value=Decimal("554"), cite=_T4127_ON_REDUCTION
-        ).model_dump(mode="json"),
-        # Employer EI premium multiplier (engine.employer_side, EI 1.4x rule).
-        "employer_ei_multiplier": CitedValue(
-            value=Decimal("1.4"), cite="CRA employer guide (EI 1.4x rule)"
-        ).model_dump(mode="json"),
-    }
-
-
-def _build_quebec_params() -> dict[str, object]:
-    """The Quebec PDF-transcribed residue for the 2026-01 edition (TP-1015.F-V)."""
-    return {
-        "brackets": [
-            {"threshold": "0", "rate": "0.14", "constant": "0", "cite": _TP1015},
-            {"threshold": "54345", "rate": "0.19", "constant": "2717", "cite": _TP1015},
-            {"threshold": "108680", "rate": "0.24", "constant": "8151", "cite": _TP1015},
-            {"threshold": "132245", "rate": "0.2575", "constant": "10465", "cite": _TP1015},
-        ],
-        "basic_personal_amount": CitedValue(value=Decimal("18952"), cite=_TP1015).model_dump(
-            mode="json"
-        ),
-        "credit_rate": CitedValue(value=Decimal("0.14"), cite=_TP1015).model_dump(mode="json"),
-        "worker_deduction_rate": CitedValue(value=Decimal("0.06"), cite=_TP1015).model_dump(
-            mode="json"
-        ),
-        "worker_deduction_annual_max": CitedValue(value=Decimal("1450"), cite=_TP1015).model_dump(
-            mode="json"
-        ),
-        "federal_abatement": CitedValue(
-            value=Decimal("0.165"), cite="CRA T4127 (Quebec abatement)"
-        ).model_dump(mode="json"),
-        "ftq_rate": CitedValue(value=Decimal("0.15"), cite="TP-1015.F-V (FTQ credit)").model_dump(
-            mode="json"
-        ),
-        "fondaction_rate": CitedValue(
-            value=Decimal("0.15"), cite="TP-1015.F-V (Fondaction credit)"
-        ).model_dump(mode="json"),
-    }
+    path = _residue_dir() / f"{validate_edition_label(label)}.json"
+    if not path.is_file():
+        raise ResidueUnavailableError(label)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if raw.get("label") != label:
+            raise ResidueUnavailableError(label, f"the file names edition {raw.get('label')!r}")
+        return EditionResidue(
+            label=label,
+            effective_start=date.fromisoformat(raw["effective_start"]),
+            source_edition=str(raw.get("source_edition", "")),
+            formula_constants=dict(raw["formula_constants"]),
+            quebec=dict(raw["quebec"]),
+        )
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        if isinstance(exc, ResidueUnavailableError):
+            raise
+        raise ResidueUnavailableError(label, f"{type(exc).__name__}: {exc}") from exc
 
 
 # ---------------------------------------------------------------------------
@@ -603,22 +547,49 @@ def formula_constants_from_config(config: TaxConfig) -> FormulaConstants:
     return _formula_constants_from_dict(config.formula_constants)
 
 
-def default_formula_constants() -> FormulaConstants:
-    """The cited default residue (2026-01) for a CSV-only edition with no config."""
-    return _formula_constants_from_dict(_build_formula_constants())
+def default_formula_constants(label: str) -> FormulaConstants:
+    """Return the bundled residue for ``label``, for a CSV-only edition with no config.
+
+    Raises:
+        ResidueUnavailableError: If no residue is bundled for ``label``.
+    """
+    return _formula_constants_from_dict(load_residue(label).formula_constants)
 
 
 def quebec_params_from_config(config: TaxConfig) -> QuebecTaxParams | None:
     """Parse a config's ``quebec`` residue into :class:`QuebecTaxParams`, or ``None``.
 
     Returns ``None`` when the config carries no ``quebec`` section (a CSV-only or
-    older config), signalling the boundary to fall back to the in-code
-    Revenu Québec edition (:func:`resolve_quebec_tax_params`). A *partial* section
-    raises.
+    older config). A *partial* section raises.
     """
-    q = config.quebec
-    if not q:
+    if not config.quebec:
         return None
+    return _quebec_params_from_dict(
+        config.quebec,
+        label=config.label,
+        effective_start=config.effective_start,
+        source=config.source_edition or f"tax config {config.label}",
+    )
+
+
+def default_quebec_params(label: str) -> QuebecTaxParams:
+    """Return the bundled Quebec residue for ``label``.
+
+    Raises:
+        ResidueUnavailableError: If no residue is bundled for ``label``.
+    """
+    residue = load_residue(label)
+    return _quebec_params_from_dict(
+        residue.quebec,
+        label=label,
+        effective_start=residue.effective_start,
+        source=residue.source_edition or f"residue {label}",
+    )
+
+
+def _quebec_params_from_dict(
+    q: dict[str, object], *, label: str, effective_start: date, source: str
+) -> QuebecTaxParams:
     brackets_raw = q.get("brackets")
     if not isinstance(brackets_raw, list) or not brackets_raw:
         raise ValueError("tax config 'quebec' residue is missing 'brackets'")
@@ -631,9 +602,9 @@ def quebec_params_from_config(config: TaxConfig) -> QuebecTaxParams | None:
         for b in brackets_raw
     )
     return QuebecTaxParams(
-        label=config.label,
-        effective_start=config.effective_start,
-        source=config.source_edition or f"tax config {config.label}",
+        label=label,
+        effective_start=effective_start,
+        source=source,
         brackets=brackets,
         basic_personal_amount=_residue_value(q, "basic_personal_amount"),
         credit_rate=_residue_value(q, "credit_rate"),
@@ -653,6 +624,7 @@ def assemble_tax_config(
     source_edition: str = "",
     builder: str = "downloader",
     csv_source_checksum: str | None = None,
+    residue: EditionResidue | None = None,
 ) -> TaxConfig:
     """Build a consolidated :class:`TaxConfig` from parsed CRA data + the residue.
 
@@ -663,17 +635,24 @@ def assemble_tax_config(
         source_edition: Human-readable source citation.
         builder: Who produced the file (``"downloader"`` / ``"manual"``).
         csv_source_checksum: The edition's CSV ``source_checksum`` if known.
+        residue: The residue to merge; defaults to the bundled residue for ``label``.
 
     Returns:
         The assembled :class:`TaxConfig`.
+
+    Raises:
+        ResidueUnavailableError: If ``residue`` is omitted and none is bundled for
+            ``label``.
     """
+    if residue is None:
+        residue = load_residue(label)
     return TaxConfig(
         label=label,
         effective_start=effective_start,
         source_edition=source_edition,
         cra=CraDataModel.from_cra_data(cra),
-        formula_constants=_build_formula_constants(),
-        quebec=_build_quebec_params(),
+        formula_constants=residue.formula_constants,
+        quebec=residue.quebec,
         provenance=ConfigProvenance(builder=builder, csv_source_checksum=csv_source_checksum),
     )
 

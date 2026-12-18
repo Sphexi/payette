@@ -214,6 +214,7 @@ ROE: dict[str, str] = {
 # --------------------------------------------------------------------------- #
 YEAR_END: dict[str, str] = {
     "year": "The tax year to generate T4 slips, the T4 Summary, and the CRA filing XML for.",
+    "psw_income": "Eligible personal support worker income (Other Information code 96): the part of box 14 that qualifies. Cannot exceed box 14; preserved when slips are recomputed.",
     "fisher_gross": "Gross earnings for a self-employed fisher, reported in the fisher Other-Information boxes.",
     "fisher_type": "The category of fisher earnings being recorded.",
     "amendment_report_type": "Whether this slip is an Original, an Amended (correcting a filed slip), or Cancelled slip.",
@@ -254,6 +255,14 @@ REMITTANCE: dict[str, str] = {
     "year": "The year to show source-deduction remittances for.",
     "frequency": "The remitter frequency to group remittance periods by (regular monthly, quarterly, or an accelerated tier).",
     "include_imported": "Include imported (historical) entries in the remittance figures. Off by default: imported periods are treated as already remitted. When on, imported entries add their transcribed figures to the totals; imported lines carry no stored employer-side amounts, so the CRA employer CPP/EI portions for them are zero.",
+}
+
+# --------------------------------------------------------------------------- #
+# Tax editions panel  (ui/views/tax_editions_view.py)
+# --------------------------------------------------------------------------- #
+TAX_EDITIONS: dict[str, str] = {
+    "table": "Installed tax editions grouped by tax year. An edition covers pay dates in its own calendar year only. Verified means the tax configuration carries a valid project signature; Unofficial means it was built locally or imported unsigned.",
+    "gap": "A tax year with no installed edition. Pay runs dated in that year cannot be calculated until an edition is downloaded or imported.",
 }
 
 # --------------------------------------------------------------------------- #
