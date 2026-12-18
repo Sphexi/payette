@@ -261,7 +261,7 @@ REMITTANCE: dict[str, str] = {
 # Tax editions panel  (ui/views/tax_editions_view.py)
 # --------------------------------------------------------------------------- #
 TAX_EDITIONS: dict[str, str] = {
-    "table": "Installed tax editions grouped by tax year. An edition covers pay dates in its own calendar year only. Verified means the tax configuration carries a valid project signature; Unofficial means it was built locally or imported unsigned.",
+    "table": "Installed tax editions grouped by tax year. An edition covers pay dates in its own calendar year only. The status column shows whether an edition has a tax configuration or only the CRA CSVs.",
     "gap": "A tax year with no installed edition. Pay runs dated in that year cannot be calculated until an edition is downloaded or imported.",
 }
 

@@ -721,7 +721,7 @@ def _calculate_quebec(
     if qc_params is None:
         raise EditionDataMissingError(
             f"Edition {edition.label!r} carries no Quebec income-tax parameters; "
-            f"import the signed tax configuration for {edition.label}"
+            f"import the tax configuration for {edition.label}"
         )
     gross = req.gross_pay
     result = calculate_quebec(

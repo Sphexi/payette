@@ -11,14 +11,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 from pytestqt.qtbot import QtBot
 
 from payette.db import gate
-from payette.engine.editions import Edition, get_edition
+from payette.engine.editions import get_edition
 from payette.engine.tax_config import (
     TAX_CONFIG_FILENAME,
     assemble_tax_config,
@@ -28,8 +27,7 @@ from payette.engine.tax_config import (
 from payette.engine.vendor.payroll_calc.data.schema import CraData
 from payette.paths import AppPaths, ensure_app_dirs
 from payette.security import VaultSession
-from payette.security.config_signing import STATUS_VERIFIED, signature_path_for
-from payette.services.tax_config_service import ImportResult, register_from_disk
+from payette.services.tax_config_service import register_from_disk
 from payette.ui import main_window as mw
 from payette.ui.main_window import MainWindow
 
@@ -124,75 +122,6 @@ def test_import_action_registers_and_warns_on_missing_data(
     assert (paths.cra_data_dir / "2026-07" / TAX_CONFIG_FILENAME).is_file()
     assert warnings and "missing data" in warnings[0]
     assert "federal income-tax brackets" in warnings[0]
-    # An unsigned import is explicitly badged unofficial/unverified.
-    assert "unofficial/unverified" in warnings[0]
-    assert "responsible" in warnings[0]
-
-
-def test_import_with_verified_signature_reports_verified(
-    unlocked: tuple[MainWindow, AppPaths],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A verified import's completion dialog says so, mirroring the fetch path."""
-    window, _paths = unlocked
-    src = tmp_path / "tax_config.json"
-    src.write_text("{}", encoding="utf-8")  # never parsed — service is stubbed
-
-    monkeypatch.setattr(
-        QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(src), ""))
-    )
-    monkeypatch.setattr(mw, "read_config_file", lambda path: SimpleNamespace(label="2026-01"))
-    result = ImportResult(
-        edition=Edition(id=1, label="2026-01", effective_start=date(2026, 1, 1)),
-        label="2026-01",
-        has_csvs=False,
-        problems=(),
-        replaced=False,
-        signature_status=STATUS_VERIFIED,
-    )
-    monkeypatch.setattr(mw, "import_config_file", lambda *a, **k: result)
-    infos: list[str] = []
-    monkeypatch.setattr(
-        QMessageBox, "information", staticmethod(lambda *a, **k: infos.append(str(a[2])))
-    )
-
-    window._import_tax_config_action.trigger()
-
-    assert infos and "(signature verified)" in infos[0]
-    assert "unofficial" not in infos[0]
-
-
-def test_import_with_invalid_signature_shows_refusal_and_registers_nothing(
-    unlocked: tuple[MainWindow, AppPaths],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A present-but-invalid .sig surfaces as an error dialog; nothing is imported."""
-    window, paths = unlocked
-    src = tmp_path / "2026-07.json"
-    write_tax_config(
-        assemble_tax_config(
-            CraData(), residue=_RESIDUE_2026_01, label="2026-07", effective_start=date(2026, 7, 1)
-        ),
-        src,
-    )
-    # A sibling signature that cannot verify against the bundled key (tampered).
-    signature_path_for(src).write_bytes(b"\x00" * 64)
-
-    monkeypatch.setattr(
-        QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(src), ""))
-    )
-    warnings: list[str] = []
-    monkeypatch.setattr(
-        QMessageBox, "warning", staticmethod(lambda *a, **k: warnings.append(str(a[2])))
-    )
-
-    window._import_tax_config_action.trigger()
-
-    assert warnings and "does not verify" in warnings[0]
-    assert get_edition("2026-07") is None
-    assert not (paths.cra_data_dir / "2026-07").exists()
 
 
 def test_import_cancelled_when_no_file_chosen(

@@ -357,7 +357,7 @@ class ResidueUnavailableError(ValueError):
             if problem
             else f"No transcribed T4127/TP-1015 residue is bundled for edition {label!r}"
         )
-        super().__init__(f"{reason}; import the signed tax configuration for {label}")
+        super().__init__(f"{reason}; import the tax configuration for {label}")
 
 
 @dataclass(frozen=True)

@@ -35,11 +35,9 @@ from payette.engine.tax_config import TAX_CONFIG_FILENAME
 from payette.logging import get_logger
 from payette.paths import KNOWN_VAULT_EXTS, LEGACY_VAULT_EXTS, VAULT_EXT, get_paths
 from payette.security import VaultError, VaultSession
-from payette.security.config_signing import STATUS_VERIFIED
 from payette.services import seed_default_settings
 from payette.services.tax_config_service import (
     ConfigImportError,
-    ConfigVerificationError,
     ImportResult,
     TaxConfigAdminError,
     bundled_edition_offers,
@@ -99,14 +97,6 @@ _VAULT_OPEN_FILTER = (
 # database has been sealed, so threads tear down cleanly without hanging on a slow
 # in-flight download.
 _SHUTDOWN_WORKER_WAIT_MS = 3000
-
-
-def _fetch_edition_index_or_refusal() -> tuple[EditionOffer, ...] | ConfigVerificationError:
-    """Fetch the edition catalogue, returning a verification refusal instead of raising it."""
-    try:
-        return fetch_edition_index()
-    except ConfigVerificationError as exc:
-        return exc
 
 
 class MainWindow(QMainWindow):
@@ -973,17 +963,15 @@ class MainWindow(QMainWindow):
     def _on_update_tax_config_from_repo(self) -> None:
         """Handle *Tools → Update Tax Configuration from Repo…*.
 
-        Loads the signed catalogue of published editions (falling back to the
-        installed editions when it cannot be loaded), then fetches the chosen
-        per-year ``tax_config.json`` from the project repo, which
-        is **verified against the public key bundled in the exe before it is
-        trusted** — an unsigned or tampered download is refused and the
-        existing tax data is left unchanged. The fetch runs off the GUI thread on a
-        worker (mirroring the CRA-CSV download); registration requires an unlocked
-        vault.
+        Loads the catalogue of published editions (falling back to the installed
+        editions when it cannot be loaded), then fetches the chosen per-year
+        ``tax_config.json`` from the project repo. A file that does not parse is
+        refused and the existing tax data is left unchanged. The fetch runs off the
+        GUI thread on a worker (mirroring the CRA-CSV download); registration
+        requires an unlocked vault.
         """
         self.statusBar().showMessage("Loading the published edition list…")
-        worker = Worker(_fetch_edition_index_or_refusal)
+        worker = Worker(fetch_edition_index)
         worker.signals.finished.connect(self._on_edition_index_ready)
         worker.signals.error.connect(self._on_edition_index_error)
         self._active_fetch_worker = worker
@@ -1014,23 +1002,9 @@ class MainWindow(QMainWindow):
         )
         self._choose_repo_edition(installed)
 
-    def _on_edition_index_ready(
-        self, offers: tuple[EditionOffer, ...] | ConfigVerificationError
-    ) -> None:
-        """Offer the editions listed in the verified catalogue."""
+    def _on_edition_index_ready(self, offers: tuple[EditionOffer, ...]) -> None:
+        """Offer the editions listed in the catalogue."""
         self._active_fetch_worker = None
-        if isinstance(offers, ConfigVerificationError):
-            # A catalogue that fails verification may be tampered with, so it gets no
-            # fallback list: offering the installed editions would hide the refusal.
-            _logger.error("edition_index_verification_failed", error=str(offers))
-            self.statusBar().clearMessage()
-            QMessageBox.critical(
-                self,
-                _UPDATE_CONFIG_TITLE,
-                "The published edition list failed signature verification and was "
-                f"refused:\n{offers}\n\nNo tax configuration was changed.",
-            )
-            return
         if not offers:
             self.statusBar().clearMessage()
             QMessageBox.information(
@@ -1040,16 +1014,15 @@ class MainWindow(QMainWindow):
         self._choose_repo_edition(offers)
 
     def _choose_repo_edition(self, offers: tuple[EditionOffer, ...]) -> None:
-        """Let the operator pick one of ``offers`` and start its verified fetch."""
+        """Let the operator pick one of ``offers`` and start its fetch."""
         self.statusBar().clearMessage()
         dialog = EditionDownloadDialog(
             editions=offers,
             parent=self,
             title="Update Tax Configuration",
             intro=(
-                "Fetch a signed tax-configuration edition from the Payette repository.\n"
-                "The download is signature-verified before it is trusted; an unsigned\n"
-                "or tampered file is refused and your current data is left unchanged."
+                "Fetch a tax-configuration edition from the Payette repository.\n"
+                "A file that cannot be read is refused and your current data is left unchanged."
             ),
             accept_text="Fetch",
         )
@@ -1100,7 +1073,7 @@ class MainWindow(QMainWindow):
         QThreadPool.globalInstance().start(worker)
 
     def _on_config_fetch_finished(self, result: ImportResult) -> None:
-        """Report a successful (verified) repo tax-config fetch to the operator."""
+        """Report a successful repo tax-config fetch to the operator."""
         self._active_fetch_worker = None
         _logger.info(
             "tax_config_fetch_succeeded",
@@ -1109,7 +1082,7 @@ class MainWindow(QMainWindow):
         )
         self.statusBar().showMessage(f"Tax configuration {result.label} updated.", 5000)
         get_event_bus().tax_data_changed.emit()
-        message = f"Updated tax configuration for edition {result.label} (signature verified)."
+        message = f"Updated tax configuration for edition {result.label}."
         if result.problems:
             missing = "\n  • ".join(result.problems)
             message += (
@@ -1185,9 +1158,7 @@ class MainWindow(QMainWindow):
 
         try:
             result = import_config_file(src, allow_replace=allow_replace)
-        except (ConfigImportError, ConfigVerificationError) as exc:
-            # ConfigVerificationError is the present-but-invalid-signature refusal
-            # (a tamper signal): nothing was imported, so surface it loudly.
+        except ConfigImportError as exc:
             QMessageBox.warning(self, "Import Tax Configuration", str(exc))
             return
 
@@ -1195,19 +1166,10 @@ class MainWindow(QMainWindow):
             "tax_config_imported_ui",
             label=result.label,
             problem_count=len(result.problems),
-            signature_status=result.signature_status,
         )
         self.statusBar().showMessage(f"Tax configuration {result.label} imported.", 5000)
         get_event_bus().tax_data_changed.emit()
-        if result.signature_status == STATUS_VERIFIED:
-            message = f"Imported tax configuration for edition {result.label} (signature verified)."
-        else:
-            message = (
-                f"Imported tax configuration for edition {result.label}.\n\n"
-                "This configuration is unofficial/unverified — it does not carry a "
-                "valid project signature, and you are responsible for confirming "
-                "its figures."
-            )
+        message = f"Imported tax configuration for edition {result.label}."
         if result.problems:
             # The engine now runs from the config itself, so missing edition data
             # is what would break a pay run — warn and list exactly what is absent.

@@ -1,8 +1,8 @@
 """pytest-qt tests for the repo tax-config fetch UI.
 
 Covers, headless, the *Tools → Update Tax Configuration from Repo…* flow: the
-overwrite reconcile, the worker dispatch, and the verified/refused result
-surfacing. The actual signature verification is unit-tested in
+overwrite reconcile, the worker dispatch, and the success/refused result
+surfacing. The fetch itself is unit-tested in
 ``tests/test_tax_config_fetch.py``; here the service call is stubbed so the tests
 exercise only the window wiring.
 """
@@ -26,7 +26,7 @@ from payette.paths import AppPaths, ensure_app_dirs
 from payette.security import VaultSession
 from payette.services.tax_config_service import (
     ConfigFetchError,
-    ConfigVerificationError,
+    ConfigImportError,
     ImportResult,
     register_from_disk,
 )
@@ -91,7 +91,6 @@ def _import_result(label: str) -> ImportResult:
         has_csvs=False,
         problems=(),
         replaced=False,
-        signature_status="verified",
     )
 
 
@@ -156,32 +155,6 @@ def test_update_with_catalogue_unavailable_offers_installed_and_bundled_editions
     assert offered == [("2026-01", "2027-01")]
 
 
-def test_update_with_catalogue_failing_verification_offers_nothing(
-    unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch, qtbot: QtBot
-) -> None:
-    """A catalogue that fails signature verification is refused with no fallback list."""
-    window, paths = unlocked
-    _write_config_on_disk(paths.cra_data_dir, "2026-01", date(2026, 1, 1))
-    register_from_disk("2026-01")
-
-    def _tampered() -> tuple[EditionOffer, ...]:
-        raise ConfigVerificationError("bad signature")
-
-    monkeypatch.setattr(mw, "fetch_edition_index", _tampered)
-    refused: list[str] = []
-    monkeypatch.setattr(
-        QMessageBox, "critical", staticmethod(lambda _p, _t, text, *a, **k: refused.append(text))
-    )
-    offered: list[object] = []
-    monkeypatch.setattr(mw, "EditionDownloadDialog", lambda **k: offered.append(k))
-
-    window._update_tax_config_action.trigger()
-    qtbot.waitUntil(lambda: bool(refused))
-
-    assert offered == []
-    assert "bad signature" in refused[0]
-
-
 def test_update_existing_prompts_then_dispatches_replace(
     unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch, qtbot: QtBot
 ) -> None:
@@ -208,10 +181,10 @@ def test_update_existing_prompts_then_dispatches_replace(
     assert dispatched == [("2026-01", True)]
 
 
-def test_fetch_worker_success_reports_verified(
+def test_fetch_worker_success_reports_update(
     unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch, qtbot: QtBot
 ) -> None:
-    """A successful fetch surfaces a 'signature verified' confirmation."""
+    """A successful fetch surfaces an update confirmation."""
     window, _paths = unlocked
     monkeypatch.setattr(
         mw, "fetch_config_from_repo", lambda label, *, allow_replace: _import_result(label)
@@ -222,17 +195,17 @@ def test_fetch_worker_success_reports_verified(
     )
     window._start_config_fetch("2026-01", allow_replace=False)
     qtbot.waitUntil(lambda: bool(infos), timeout=3000)
-    assert "verified" in infos[0]
+    assert "Updated tax configuration for edition 2026-01" in infos[0]
 
 
 def test_fetch_worker_refusal_reports_warning(
     unlocked: tuple[MainWindow, AppPaths], monkeypatch: pytest.MonkeyPatch, qtbot: QtBot
 ) -> None:
-    """A refused (tampered/unsigned) fetch surfaces the refusal as a warning."""
+    """A refused (malformed) fetch surfaces the refusal as a warning."""
     window, _paths = unlocked
 
     def _boom(label: str, *, allow_replace: bool) -> ImportResult:
-        raise ConfigVerificationError("failed signature verification")
+        raise ConfigImportError("not a valid tax-config file")
 
     monkeypatch.setattr(mw, "fetch_config_from_repo", _boom)
     warnings: list[str] = []
@@ -241,4 +214,4 @@ def test_fetch_worker_refusal_reports_warning(
     )
     window._start_config_fetch("2026-01", allow_replace=False)
     qtbot.waitUntil(lambda: bool(warnings), timeout=3000)
-    assert "signature verification" in warnings[0]
+    assert "not a valid tax-config file" in warnings[0]

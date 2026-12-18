@@ -218,10 +218,7 @@ class DashboardPanel(WorkspacePanel):
             if cra.active_downloaded_at is not None
             else "date unknown"
         )
-        # Signature badge: a repo fetch / signed import is "verified"; a
-        # locally-built (CSV download) or unsigned config is "unofficial".
-        trust = " · verified" if cra.active_signature_status == "verified" else " · unofficial"
-        sub = f"downloaded {downloaded}{trust}"
+        sub = f"downloaded {downloaded}"
         if cra.pending_effective_start is not None:
             sub += f"\nNext edition installed, effective {cra.pending_effective_start.isoformat()}"
         self._cra_data.set_value(

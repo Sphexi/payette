@@ -74,7 +74,7 @@ class TaxEditionsView(WorkspacePanel):
                 self._append_row(str(group.tax_year), "—", "—", "Not installed")
             for row in group.editions:
                 self._append_row(
-                    str(group.tax_year), row.label, row.effective_start.isoformat(), row.trust
+                    str(group.tax_year), row.label, row.effective_start.isoformat(), row.status
                 )
         self.gap_label.setText("\n".join(gaps))
         self.gap_label.setVisible(bool(gaps))

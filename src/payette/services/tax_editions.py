@@ -12,20 +12,18 @@ from pathlib import Path
 from payette.config import get_settings
 from payette.engine.editions import Edition, list_editions
 from payette.engine.tax_config import TAX_CONFIG_FILENAME
-from payette.services.tax_config_service import edition_signature_status_for_label
 
-TRUST_VERIFIED = "Verified"
-TRUST_UNOFFICIAL = "Unofficial"
-TRUST_NO_CONFIG = "No config (CSV only)"
+STATUS_CONFIG = "Tax configuration"
+STATUS_NO_CONFIG = "CSVs only (no tax configuration)"
 
 
 @dataclass(frozen=True)
 class EditionRow:
-    """One installed edition and how far its config is trusted."""
+    """One installed edition and what data it has on disk."""
 
     label: str
     effective_start: date
-    trust: str
+    status: str
 
 
 @dataclass(frozen=True)
@@ -49,10 +47,10 @@ def build_tax_edition_overview(
     editions: list[Edition],
     today: date,
     *,
-    trust_for: Callable[[str], str],
+    status_for: Callable[[str], str],
 ) -> TaxEditionOverview:
     """Group ``editions`` by tax year and report the current/next-year gap and pending edition."""
-    rows = [EditionRow(e.label, e.effective_start, trust_for(e.label)) for e in editions]
+    rows = [EditionRow(e.label, e.effective_start, status_for(e.label)) for e in editions]
     by_year: dict[int, list[EditionRow]] = {}
     for row in rows:
         by_year.setdefault(row.effective_start.year, []).append(row)
@@ -81,13 +79,11 @@ def get_tax_edition_overview(
     cra_data_dir: Path | None = None,
     db_path: Path | str | None = None,
 ) -> TaxEditionOverview:
-    """Read the installed editions and their on-disk trust state into an overview."""
+    """Read the installed editions and their on-disk data into an overview."""
     data_dir = cra_data_dir if cra_data_dir is not None else get_settings().cra_data_dir
 
-    def trust_for(label: str) -> str:
-        if not (data_dir / label / TAX_CONFIG_FILENAME).is_file():
-            return TRUST_NO_CONFIG
-        status = edition_signature_status_for_label(label, cra_data_dir=data_dir)
-        return TRUST_VERIFIED if status == "verified" else TRUST_UNOFFICIAL
+    def status_for(label: str) -> str:
+        has_config = (data_dir / label / TAX_CONFIG_FILENAME).is_file()
+        return STATUS_CONFIG if has_config else STATUS_NO_CONFIG
 
-    return build_tax_edition_overview(list_editions(db_path=db_path), today, trust_for=trust_for)
+    return build_tax_edition_overview(list_editions(db_path=db_path), today, status_for=status_for)

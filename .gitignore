@@ -23,11 +23,9 @@ dist/
 # Secrets
 .env
 
-# Ed25519 tax-config signing PRIVATE keys — never committed; they live only in the
-# build-tax-config GitHub Action's TAX_CONFIG_SIGNING_KEY secret. The matching
-# PUBLIC key (src/payette/assets/keys/*.pub) IS committed and bundled in the exe.
+# Private keys are never committed.
 *.pem
-tax_config_signing_key*.key
+*.key
 
 # ── Development & reference docs — local only, never in the public repo ─────────
 # The entire docs/ tree stays on the developer's machine: working/planning notes

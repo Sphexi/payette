@@ -1,71 +1,42 @@
 name: build-tax-config
 
-# Producer pipeline for the downloadable annual tax-config (Session 33, 25-E).
+# Builds and publishes the downloadable annual tax configurations.
 #
-# Builds a per-edition consolidated `tax_config.json` from the CRA CSVs (+ the
-# cited PDF-transcribed residue), gates it on completeness, signs it with the
-# project Ed25519 key, and either uploads it as a workflow artifact (default) or
-# commits it to `configs/<label>/` in the repo.
+# For every edition whose transcribed residue ships in
+# src/payette/assets/residue/<label>.json but which has no configs/<label>/ yet,
+# downloads that edition's CRA CSVs, assembles configs/<label>/tax_config.json,
+# gates it on completeness, regenerates configs/index.json, and commits the result.
+# Editions already in configs/ are never rebuilt; delete a folder to rebuild it.
 #
-# ── Crown copyright (READ BEFORE ENABLING PUBLISH) ─────────────────────────────
-# Committing the built config PUBLISHES parsed CRA/RQ figures from this repo — a
-# change from the current gitignored-CSV posture. That redistribution is gated on
-# Ben's explicit sign-off (docs/annual-tax-config-scope.md §10). Until then run
-# this workflow with `commit=false` (the default): it builds + signs and uploads
-# an artifact for inspection, but writes nothing to the repo. The scheduled
-# "watch canada.ca" trigger is intentionally left commented-out below for the same
-# reason — turn it on only after the sign-off.
+# Committing publishes parsed CRA/RQ figures from this repository (Crown
+# copyright); attribution rides in configs/README.md and each file's source_edition.
 #
-# ── Signing key ────────────────────────────────────────────────────────────────
-# The Ed25519 PRIVATE key lives ONLY in the `TAX_CONFIG_SIGNING_KEY` repository
-# secret (PEM text). The matching PUBLIC key is committed at
-# src/payette/assets/keys/tax_config_signing_key.pub and bundled in payette.exe,
-# where the app verifies every fetched config before trusting it (25-D).
+# The PDOC (federal/provincial) and WebRAS (Quebec) penny-for-penny checks need a
+# browser and the live CRA/RQ sites, so they are run by hand before the residue
+# file is committed (tools/pdoc_validate, tools/webras_validate), not here.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/payette/assets/residue/**"
+      - "src/payette/engine/**"
+      - "tools/tax_config_build/**"
+      - ".github/workflows/build-tax-config.yml"
   workflow_dispatch:
-    inputs:
-      label:
-        description: "Edition label, e.g. 2026-01 or 2026-07"
-        required: true
-      effective_start:
-        description: "ISO date the edition takes effect, e.g. 2026-01-01"
-        required: true
-      source_edition:
-        description: "Human-readable source citation (optional)"
-        required: false
-        default: ""
-      commit:
-        description: "Publish: commit configs/<label>/ to the repo (needs Crown-copyright sign-off)"
-        required: true
-        default: false
-        type: boolean
-
-  # Future "watch" mode (25-E, scheduled) — DISABLED until Crown-copyright sign-off.
-  # Poll-by-hash the 21 CRA CSV URLs and auto-rebuild on change (auto-detection
-  # lives in CI, never in the desktop app). Re-enable and add the change-detection
-  # step only after publishing figures is approved.
-  # schedule:
-  #   - cron: "0 6 * * 1"   # weekly, Monday 06:00 UTC
 
 permissions:
-  contents: write   # only exercised by the commit step, which is gated on inputs.commit
+  contents: write
+
+concurrency:
+  group: build-tax-config
+  cancel-in-progress: false
 
 jobs:
   build:
-    name: Build & sign tax-config
+    name: Build missing tax configurations
     runs-on: ubuntu-latest
-    # Inputs reach the shell only through env, never interpolated into a script.
-    env:
-      LABEL: ${{ inputs.label }}
-      EFFECTIVE_START: ${{ inputs.effective_start }}
-      SOURCE_EDITION: ${{ inputs.source_edition }}
     steps:
-      - name: Validate inputs
-        run: |
-          [[ "$LABEL" =~ ^[0-9]{4}-(01|07)$ ]] || { echo "label must be YYYY-01 or YYYY-07"; exit 1; }
-          [[ "$EFFECTIVE_START" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "effective_start must be YYYY-MM-DD"; exit 1; }
-
       - uses: actions/checkout@v7
 
       - name: Set up Python 3.12
@@ -77,53 +48,17 @@ jobs:
       - name: Install package
         run: pip install -e ".[dev]" -c constraints.txt
 
-      - name: Build, gate, and sign the config
-        env:
-          TAX_CONFIG_SIGNING_KEY: ${{ secrets.TAX_CONFIG_SIGNING_KEY }}
+      - name: Build missing editions and the index
+        run: python -m tools.tax_config_build.build_config build-missing --configs-dir configs
+
+      - name: Commit new configurations
         run: |
-          python -m tools.tax_config_build.build_config build \
-            --label "$LABEL" \
-            --effective-start "$EFFECTIVE_START" \
-            --download \
-            --out-dir "configs/$LABEL" \
-            --source-edition "$SOURCE_EDITION" \
-            --sign
-
-      - name: Verify the signature (defence in depth)
-        run: |
-          python -m tools.tax_config_build.build_config verify \
-            --config "configs/$LABEL/tax_config.json"
-
-      - name: Regenerate and sign the edition index
-        env:
-          TAX_CONFIG_SIGNING_KEY: ${{ secrets.TAX_CONFIG_SIGNING_KEY }}
-        run: |
-          python -m tools.tax_config_build.build_config index --configs-dir configs --sign
-
-      # NOTE: the penny-for-penny PDOC (federal/provincial) and WebRAS (Quebec)
-      # worked-example battery is the trust anchor for the numeric values, but it
-      # needs a browser + live CRA/RQ sites, so it is a manual/dev gate
-      # (tools/pdoc_validate, tools/webras_validate) run before enabling publish —
-      # not part of this headless Action.
-
-      - name: Upload artifact (when not publishing)
-        if: ${{ !inputs.commit }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: tax-config-${{ inputs.label }}
-          path: |
-            configs/${{ inputs.label }}/
-            configs/index.json
-            configs/index.json.sig
-          retention-days: 30
-
-      - name: Commit to configs/ (publish — Crown-copyright sign-off required)
-        if: ${{ inputs.commit }}
-        run: |
+          git add configs/
+          if git diff --cached --quiet; then
+            echo "Nothing new to publish."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "configs/$LABEL/tax_config.json" \
-                  "configs/$LABEL/tax_config.json.sig" \
-                  configs/index.json configs/index.json.sig
-          git commit -m "tax-config: publish edition $LABEL (signed)"
+          git commit -m "tax-config: publish $(git diff --cached --name-only -- 'configs/*/tax_config.json' | cut -d/ -f2 | paste -sd, -)"
           git push

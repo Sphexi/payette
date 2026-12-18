@@ -32,7 +32,9 @@ def _edition(idx: int, start: date) -> Edition:
 
 def _overview(starts: list[date], today: date):
     editions = [_edition(i, s) for i, s in enumerate(starts, 1)]
-    return build_tax_edition_overview(editions, today, trust_for=lambda _label: "Verified")
+    return build_tax_edition_overview(
+        editions, today, status_for=lambda _label: "Tax configuration"
+    )
 
 
 @pytest.mark.parametrize(
@@ -77,7 +79,7 @@ def test_panel_lists_years_and_gap_and_refreshes_on_bus(initialized_db: Path, qt
 
     assert panel._model.rowCount() == 2
     assert panel._model.item(0, 1).text() == "2026-01"
-    assert panel._model.item(0, 3).text() == "No config (CSV only)"
+    assert panel._model.item(0, 3).text() == "CSVs only (no tax configuration)"
     assert panel._model.item(1, 3).text() == "Not installed"
     assert "2027: not installed" in panel.gap_label.text()
 

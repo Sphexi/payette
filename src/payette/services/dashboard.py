@@ -44,7 +44,6 @@ from payette.services.remittances import (
 )
 from payette.services.reporting import PayrollSummaryRow, cost_of_labour, payroll_summary
 from payette.services.schedule_service import list_schedules, suggest_for_run
-from payette.services.tax_config_service import edition_signature_status_for_label
 
 _logger = get_logger("payette.services.dashboard")
 
@@ -178,10 +177,6 @@ class CraDataStatus:
         active_effective_start: Effective date of the active edition, or ``None``.
         active_downloaded_at: Download timestamp of the active edition, or ``None``.
         latest_label: The newest installed edition by effective date, or ``None``.
-        active_signature_status: ``"verified"`` when the active edition's config
-            carries a valid project Ed25519 signature (a repo fetch or a signed
-            disk import), ``"unverified"`` for a locally-built or unsigned config,
-            or ``None`` when no edition is in effect.
         pending_label: The earliest installed edition not yet in effect, or ``None``.
         pending_effective_start: Effective date of the pending edition, or ``None``.
     """
@@ -191,7 +186,6 @@ class CraDataStatus:
     active_effective_start: date | None
     active_downloaded_at: datetime | None
     latest_label: str | None
-    active_signature_status: str | None = None
     pending_label: str | None = None
     pending_effective_start: date | None = None
 
@@ -408,7 +402,6 @@ def _cra_status(today: date, db_path: Path | str | None) -> CraDataStatus:
         active_effective_start=active.effective_start,
         active_downloaded_at=active.downloaded_at,
         latest_label=latest_label,
-        active_signature_status=edition_signature_status_for_label(active.label),
         pending_label=pending.label if pending else None,
         pending_effective_start=pending.effective_start if pending else None,
     )

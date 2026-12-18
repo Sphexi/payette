@@ -664,7 +664,7 @@ def fetch_edition_csvs(
     any vault, does not assemble a config, and writes directly into ``dest_dir``
     (created if absent) — the caller (the producer CLI) then runs
     :func:`payette.engine.tax_config.build_edition_config` over the directory. It is
-    **never** used by the shipped app (the app fetches an already-built, signed
+    **never** used by the shipped app (the app fetches an already-built
     config from the repo); it exists for CI and dev tooling.
 
     Args:

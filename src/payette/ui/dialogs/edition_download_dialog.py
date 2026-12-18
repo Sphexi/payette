@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Sphexi
 """The edition-selection dialog shared by CRA CSV download and repo fetch.
 
-The caller supplies the editions to offer: the signed published catalogue for a
+The caller supplies the editions to offer: the published catalogue for a
 repo fetch, or the editions whose residue ships with the app for a CSV download.
 An edition's effective start is a fixed property of the edition, shown read-only.
 """

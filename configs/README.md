@@ -1,11 +1,12 @@
 # Hosted annual tax configurations
 
-This folder hosts the **signed, per-edition consolidated tax configuration** the Payette desktop app
-fetches (*Tools → Update Tax Configuration from Repo…*). One folder per edition label:
+This folder hosts the **per-edition consolidated tax configuration** the Payette desktop app fetches
+over HTTPS (*Tools → Update Tax Configuration from Repo…*), plus `index.json`, the list of published
+editions the app offers. One folder per edition label:
 
 ```
 configs/<label>/tax_config.json       # the consolidated config
-configs/<label>/tax_config.json.sig   # detached Ed25519 signature (raw 64 bytes) over the .json
+configs/index.json                    # label, effective date and description of each edition
 ```
 
 ## What's in each file
@@ -27,13 +28,15 @@ consumes.
 
 ## How they are built
 
-By the `build-tax-config` GitHub Action driving the `tools/tax_config_build` producer CLI:
-`fetch CRA CSVs → parse + merge the cited residue → fail-closed completeness gate → Ed25519 sign`.
-The app **verifies the signature against the public key bundled in `payette.exe` before trusting a
-download** (an unsigned or tampered file is refused).
+By the `build-tax-config` GitHub Action driving the `tools/tax_config_build` producer CLI. On a push
+to `main` that touches the residue, engine or producer code, it builds every edition whose residue
+ships in `src/payette/assets/residue/<label>.json` but has no folder here yet:
+`fetch CRA CSVs → parse + merge the cited residue → fail-closed completeness gate → commit`, then
+regenerates `index.json`. Published editions are never rebuilt; delete a folder to rebuild it.
 
-`tests/test_hosted_configs.py` enforces that every file here parses, is complete, and verifies against
-the bundled public key — so a bad or wrongly-signed publish fails CI.
+The app parses and validates a download (label, schema, completeness) before using it.
+`tests/test_hosted_configs.py` enforces that every file here parses, is complete, matches its bundled
+residue, and is listed in `index.json` — so a bad publish fails CI.
 
 ## Attribution / Crown copyright
 

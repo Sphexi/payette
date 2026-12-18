@@ -15,7 +15,6 @@ from payette.engine import tax_config as tc
 from payette.engine.downloader import ManifestEntry
 from payette.engine.edition_index import edition_index_from_json
 from payette.engine.vendor.payroll_calc.data.schema import CraData
-from payette.security import config_signing as cs
 
 
 # --- fetch_edition_csvs ----------------------------------------------------
@@ -42,19 +41,7 @@ def test_fetch_edition_csvs_empty_manifest(tmp_path: Path) -> None:
         downloader.fetch_edition_csvs(tmp_path / "x", manifest=())
 
 
-# --- CLI: keygen / build / verify ------------------------------------------
-def test_keygen_writes_keypair(tmp_path: Path) -> None:
-    rc = bc.main(["keygen", "--out-dir", str(tmp_path / "keys")])
-    assert rc == 0
-    priv = (tmp_path / "keys" / "tax_config_signing_key.pem").read_bytes()
-    pub = (tmp_path / "keys" / "tax_config_signing_key.pub").read_bytes()
-    # The written pair interoperates.
-    private_key = cs.load_private_key_pem(priv)
-    public_key = cs.load_public_key_pem(pub)
-    data = b"x"
-    assert cs.verify_bytes(public_key, data, cs.sign_bytes(private_key, data))
-
-
+# --- CLI: build / index / build-missing -------------------------------------
 def test_build_gates_on_completeness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # An empty CraData assembles an incomplete config → build refuses (exit 2).
     monkeypatch.setattr(
@@ -82,7 +69,9 @@ def test_build_gates_on_completeness(monkeypatch: pytest.MonkeyPatch, tmp_path: 
     assert not (tmp_path / "out" / "tax_config.json").exists()
 
 
-def test_build_allow_incomplete_and_sign(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_build_allow_incomplete_writes_the_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.setattr(
         bc,
         "build_edition_config",
@@ -91,9 +80,6 @@ def test_build_allow_incomplete_and_sign(monkeypatch: pytest.MonkeyPatch, tmp_pa
         ),
     )
     (tmp_path / "csvs").mkdir()
-    # Mint a signing key and sign the (deliberately incomplete) build.
-    bc.main(["keygen", "--out-dir", str(tmp_path / "keys")])
-    key = tmp_path / "keys" / "tax_config_signing_key.pem"
     out = tmp_path / "out"
     rc = bc.main(
         [
@@ -107,61 +93,10 @@ def test_build_allow_incomplete_and_sign(monkeypatch: pytest.MonkeyPatch, tmp_pa
             "--out-dir",
             str(out),
             "--allow-incomplete",
-            "--sign",
-            "--key",
-            str(key),
         ]
     )
     assert rc == 0
-    config_path = out / "tax_config.json"
-    sig_path = out / "tax_config.json.sig"
-    assert config_path.is_file() and sig_path.is_file()
-
-    # The verify subcommand accepts it against the matching public key.
-    pub = tmp_path / "keys" / "tax_config_signing_key.pub"
-    assert bc.main(["verify", "--config", str(config_path), "--pubkey", str(pub)]) == 0
-
-
-def test_build_sign_without_key_errors(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.delenv(bc.SIGNING_KEY_ENV, raising=False)
-    monkeypatch.setattr(
-        bc,
-        "build_edition_config",
-        lambda *a, **k: tc.assemble_tax_config(
-            CraData(), label="2026-01", effective_start=date(2026, 1, 1)
-        ),
-    )
-    (tmp_path / "csvs").mkdir()
-    rc = bc.main(
-        [
-            "build",
-            "--label",
-            "2026-01",
-            "--effective-start",
-            "2026-01-01",
-            "--csv-dir",
-            str(tmp_path / "csvs"),
-            "--out-dir",
-            str(tmp_path / "out"),
-            "--allow-incomplete",
-            "--sign",
-        ]
-    )
-    assert rc == 2  # BuildError: --sign needs a key
-
-
-def test_verify_detects_invalid_signature(tmp_path: Path) -> None:
-    config = tc.assemble_tax_config(CraData(), label="2026-01", effective_start=date(2026, 1, 1))
-    config_path = tmp_path / "tax_config.json"
-    tc.write_tax_config(config, config_path)
-    priv, _pub = cs.generate_keypair()
-    _other_priv, other_pub_key = cs.generate_keypair()
-    # Sign with one key…
-    cs.signature_path_for(config_path).write_bytes(cs.sign_bytes(priv, config_path.read_bytes()))
-    # …verify against a different key → INVALID → exit 1.
-    other_pub = tmp_path / "other.pub"
-    other_pub.write_bytes(cs.public_key_to_pem(other_pub_key))
-    assert bc.main(["verify", "--config", str(config_path), "--pubkey", str(other_pub)]) == 1
+    assert (out / "tax_config.json").is_file()
 
 
 # --- PDF proposal scaffold ---------------------------------------------------
@@ -271,37 +206,44 @@ def test_validate_missing_edition_dir_errors(tmp_path: Path) -> None:
     assert rc == 2  # BuildError
 
 
-def test_index_lists_every_hosted_config_and_signs_it(tmp_path: Path) -> None:
-    priv, pub = cs.generate_keypair()
-    edition_dir = tmp_path / "2026-01"
-    edition_dir.mkdir()
-    config_path = edition_dir / tc.TAX_CONFIG_FILENAME
+def _write_config(configs_dir: Path, label: str) -> None:
+    edition_dir = configs_dir / label
+    edition_dir.mkdir(parents=True)
+    year, month = label.split("-")
     tc.write_tax_config(
-        tc.assemble_tax_config(CraData(), label="2026-01", effective_start=date(2026, 1, 1)),
-        config_path,
-    )
-    cs.signature_path_for(config_path).write_bytes(cs.sign_bytes(priv, config_path.read_bytes()))
-
-    index_path = bc.write_edition_index(tmp_path, cs.private_key_to_pem(priv))
-
-    offers = edition_index_from_json(index_path.read_text(encoding="utf-8"))
-    assert [o.label for o in offers] == ["2026-01"]
-    assert cs.verify_detached(
-        index_path.read_bytes(), cs.signature_path_for(index_path).read_bytes(), public_key=pub
-    )
-
-
-def test_signed_index_refuses_a_config_without_a_valid_signature(tmp_path: Path) -> None:
-    priv, _ = cs.generate_keypair()
-    edition_dir = tmp_path / "2026-01"
-    edition_dir.mkdir()
-    tc.write_tax_config(
-        tc.assemble_tax_config(CraData(), label="2026-01", effective_start=date(2026, 1, 1)),
+        tc.assemble_tax_config(
+            CraData(), label=label, effective_start=date(int(year), int(month), 1)
+        ),
         edition_dir / tc.TAX_CONFIG_FILENAME,
     )
 
-    with pytest.raises(bc.BuildError, match="no valid signature"):
-        bc.write_edition_index(tmp_path, cs.private_key_to_pem(priv))
+
+def test_index_lists_every_hosted_config(tmp_path: Path) -> None:
+    _write_config(tmp_path, "2026-01")
+
+    index_path = bc.write_edition_index(tmp_path)
+
+    offers = edition_index_from_json(index_path.read_text(encoding="utf-8"))
+    assert [o.label for o in offers] == ["2026-01"]
+
+
+def test_build_missing_builds_only_unpublished_editions_and_indexes_all(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    configs = tmp_path / "configs"
+    _write_config(configs, "2026-01")
+    monkeypatch.setattr(bc, "residue_labels", lambda: ("2026-01", "2027-01"))
+    monkeypatch.setattr(
+        bc,
+        "build_config",
+        lambda args, _workdir: _write_config(Path(args.out_dir).parent, args.label),
+    )
+
+    built = bc.build_missing(configs, tmp_path / "work")
+
+    index = edition_index_from_json((configs / "index.json").read_text(encoding="utf-8"))
+    assert built == ["2027-01"]
+    assert [o.label for o in index] == ["2026-01", "2027-01"]
 
 
 def test_build_refuses_a_label_with_no_bundled_residue(

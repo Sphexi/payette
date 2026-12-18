@@ -1,28 +1,23 @@
-"""Build / sign / verify a per-edition ``tax_config.json``.
+"""Build a per-edition ``tax_config.json`` and the published edition index.
 
 DEV / CI ONLY — the producer side of the downloadable annual tax-config. The
-shipped ``payette.exe`` never imports this module; it only *consumes* the signed
-config this tool emits. The ``build-tax-config`` GitHub Action drives it.
+shipped ``payette.exe`` never imports this module; it only *consumes* the config
+this tool emits. The ``build-tax-config`` GitHub Action drives it.
 
 Usage::
 
-    # Mint the project signing keypair (public → bundle in the exe; private →
-    # the Action's TAX_CONFIG_SIGNING_KEY secret; NEVER commit the private key).
-    python -m tools.tax_config_build.build_config keygen --out-dir keys/
+    # Build every edition whose residue ships but which has no configs/<label>/ yet,
+    # then regenerate configs/index.json (what the Action runs on push).
+    python -m tools.tax_config_build.build_config build-missing --configs-dir configs
 
-    # Build an edition config from a directory of already-downloaded CRA CSVs,
-    # gate it on completeness, and sign it.
+    # Build one edition from a directory of already-downloaded CRA CSVs…
     python -m tools.tax_config_build.build_config build \
         --label 2026-01 --effective-start 2026-01-01 \
-        --csv-dir path/to/csvs --out-dir configs/2026-01 --sign --key keys/priv.pem
+        --csv-dir path/to/csvs --out-dir configs/2026-01
 
-    # …or fetch the CSVs from canada.ca first (the watch/rebuild path):
+    # …or fetch its CSVs from canada.ca first.
     python -m tools.tax_config_build.build_config build \
-        --label 2026-07 --effective-start 2026-07-01 --download \
-        --out-dir configs/2026-07 --sign            # key from $TAX_CONFIG_SIGNING_KEY
-
-    # Verify a built config against a public key (bundled key by default).
-    python -m tools.tax_config_build.build_config verify --config configs/2026-01/tax_config.json
+        --label 2026-07 --effective-start 2026-07-01 --download --out-dir configs/2026-07
 
 The build **fails closed**: if the assembled config is missing any data a pay run
 needs (:func:`payette.engine.tax_config.validate_config_completeness`) the command
@@ -32,7 +27,6 @@ exits non-zero and writes nothing, unless ``--allow-incomplete`` is given.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import tempfile
 from datetime import date
@@ -54,91 +48,16 @@ from payette.engine.tax_config import (
     ResidueUnavailableError,
     TaxConfig,
     build_edition_config,
+    load_residue,
     load_tax_config,
+    residue_labels,
     validate_config_completeness,
     write_tax_config,
 )
-from payette.security.config_signing import (
-    ConfigSignatureError,
-    generate_keypair,
-    load_private_key_pem,
-    load_public_key_pem,
-    private_key_to_pem,
-    public_key_to_pem,
-    sign_bytes,
-    signature_path_for,
-    verify_bytes,
-)
-
-# The environment variable the GitHub Action exposes the signing key through
-# (secrets live in environment variables only). Holds the private-key PEM text.
-SIGNING_KEY_ENV = "TAX_CONFIG_SIGNING_KEY"
 
 
 class BuildError(Exception):
-    """A producer-side build/sign/verify failure (mapped to a non-zero exit)."""
-
-
-# ---------------------------------------------------------------------------
-# keygen
-# ---------------------------------------------------------------------------
-def cmd_keygen(args: argparse.Namespace) -> int:
-    """Generate an Ed25519 keypair and print or write the PEMs."""
-    private_key, public_key = generate_keypair()
-    priv_pem = private_key_to_pem(private_key)
-    pub_pem = public_key_to_pem(public_key)
-
-    out_dir: str | None = args.out_dir
-    if out_dir:
-        directory = Path(out_dir)
-        directory.mkdir(parents=True, exist_ok=True)
-        priv_path = directory / "tax_config_signing_key.pem"
-        pub_path = directory / "tax_config_signing_key.pub"
-        priv_path.write_bytes(priv_pem)
-        pub_path.write_bytes(pub_pem)
-        print(f"Wrote private key -> {priv_path}")
-        print(f"Wrote public  key -> {pub_path}")
-        print(
-            "\nNEXT STEPS:\n"
-            "  1. Add the PRIVATE key PEM as the GitHub Action secret "
-            f"'{SIGNING_KEY_ENV}'.\n"
-            "  2. Commit the PUBLIC key to "
-            "src/payette/assets/keys/tax_config_signing_key.pub (bundled in the exe).\n"
-            "  3. Delete the local private-key file once the secret is set - it "
-            "is gitignored but should not linger."
-        )
-    else:
-        print("# PUBLIC KEY (commit to src/payette/assets/keys/tax_config_signing_key.pub):")
-        print(pub_pem.decode("ascii"))
-        print(f"# PRIVATE KEY (set as the '{SIGNING_KEY_ENV}' GitHub secret; never commit):")
-        print(priv_pem.decode("ascii"))
-    return 0
-
-
-# ---------------------------------------------------------------------------
-# build
-# ---------------------------------------------------------------------------
-def _resolve_signing_key(args: argparse.Namespace) -> bytes | None:
-    """Return the private-key PEM bytes for signing, or ``None`` if not signing.
-
-    Prefers ``--key <file>``; falls back to the ``TAX_CONFIG_SIGNING_KEY`` env var
-    (the CI secret). Raises when ``--sign`` is set but no key is available.
-    """
-    if not args.sign:
-        return None
-    key_path: str | None = args.key
-    if key_path:
-        path = Path(key_path)
-        if not path.is_file():
-            raise BuildError(f"Signing key file not found: {path}")
-        return path.read_bytes()
-    env_pem = os.environ.get(SIGNING_KEY_ENV)
-    if env_pem:
-        return env_pem.encode("utf-8")
-    raise BuildError(
-        f"--sign requires a key: pass --key <file> or set the {SIGNING_KEY_ENV} "
-        f"environment variable (the CI signing secret)."
-    )
+    """A producer-side build failure (mapped to a non-zero exit)."""
 
 
 def _obtain_csv_dir(args: argparse.Namespace, workdir: Path) -> tuple[Path, str | None]:
@@ -163,12 +82,11 @@ def _obtain_csv_dir(args: argparse.Namespace, workdir: Path) -> tuple[Path, str 
 
 
 def build_config(args: argparse.Namespace, workdir: Path) -> tuple[TaxConfig, Path]:
-    """Assemble, gate, write, and (optionally) sign the edition config.
+    """Assemble, gate, and write the edition config.
 
     Returns ``(config, config_path)``. Raises :class:`BuildError` on any gate
     failure so nothing is left written.
     """
-    key_pem = _resolve_signing_key(args)
     effective_start = date.fromisoformat(args.effective_start)
     csv_dir, checksum = _obtain_csv_dir(args, workdir)
 
@@ -204,19 +122,6 @@ def build_config(args: argparse.Namespace, workdir: Path) -> tuple[TaxConfig, Pa
     write_tax_config(config, config_path)
     print(f"Wrote config -> {config_path}")
 
-    if key_pem is not None:
-        private_key = load_private_key_pem(key_pem)
-        signature = sign_bytes(private_key, config_path.read_bytes())
-        sig_path = signature_path_for(config_path)
-        sig_path.write_bytes(signature)
-        print(f"Wrote signature -> {sig_path}")
-        # Verify our own output before declaring success (defence in depth).
-        if not verify_bytes(private_key.public_key(), config_path.read_bytes(), signature):
-            raise BuildError("Self-verification of the freshly-written signature failed.")
-        print("Signature self-verified OK.")
-    else:
-        print("Not signed (no --sign): the app will treat this config as unverified.")
-
     return config, config_path
 
 
@@ -230,17 +135,12 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0
 
 
-def write_edition_index(configs_dir: Path, key_pem: bytes | None) -> Path:
-    """Regenerate ``configs/index.json`` from every hosted config (and sign it).
-
-    When signing, every listed config must carry a signature that verifies against
-    the same key, so the signed index never advertises an edition the app would refuse.
+def write_edition_index(configs_dir: Path) -> Path:
+    """Regenerate ``configs/index.json`` from every hosted config.
 
     Raises:
-        BuildError: If a hosted config's folder name disagrees with its label, or
-            (when signing) its signature is missing or invalid.
+        BuildError: If a hosted config's folder name disagrees with its label.
     """
-    private_key = load_private_key_pem(key_pem) if key_pem is not None else None
     offers: list[EditionOffer] = []
     for config_path in sorted(configs_dir.glob(f"*/{TAX_CONFIG_FILENAME}")):
         config = load_tax_config(config_path)
@@ -248,15 +148,6 @@ def write_edition_index(configs_dir: Path, key_pem: bytes | None) -> Path:
             raise BuildError(
                 f"{config_path} declares label {config.label!r}; refusing to index it."
             )
-        if private_key is not None:
-            sig_path = signature_path_for(config_path)
-            if not sig_path.is_file() or not verify_bytes(
-                private_key.public_key(), config_path.read_bytes(), sig_path.read_bytes()
-            ):
-                raise BuildError(
-                    f"{config_path} has no valid signature for the signing key; refusing to "
-                    "index it."
-                )
         offers.append(
             EditionOffer(
                 label=config.label,
@@ -267,53 +158,47 @@ def write_edition_index(configs_dir: Path, key_pem: bytes | None) -> Path:
     index_path = configs_dir / EDITION_INDEX_FILENAME
     index_path.write_bytes(edition_index_to_json(offers).encode("utf-8"))
     print(f"Wrote index ({len(offers)} edition(s)) -> {index_path}")
-    if private_key is not None:
-        signature = sign_bytes(private_key, index_path.read_bytes())
-        signature_path_for(index_path).write_bytes(signature)
-        if not verify_bytes(private_key.public_key(), index_path.read_bytes(), signature):
-            raise BuildError("Self-verification of the index signature failed.")
-        print("Index signature self-verified OK.")
     return index_path
 
 
 def cmd_index(args: argparse.Namespace) -> int:
-    """Regenerate (and optionally sign) the published edition index."""
-    write_edition_index(Path(args.configs_dir), _resolve_signing_key(args))
+    """Regenerate the published edition index."""
+    write_edition_index(Path(args.configs_dir))
     return 0
 
 
-# ---------------------------------------------------------------------------
-# verify
-# ---------------------------------------------------------------------------
-def cmd_verify(args: argparse.Namespace) -> int:
-    """Verify a config file against a public key (default: the bundled key)."""
-    config_path = Path(args.config)
-    if not config_path.is_file():
-        raise BuildError(f"Config file not found: {config_path}")
-    sig_path = signature_path_for(config_path)
-    if not sig_path.is_file():
-        raise BuildError(f"No signature file beside the config: {sig_path}")
+def build_missing(configs_dir: Path, workdir: Path) -> list[str]:
+    """Build every edition with bundled residue but no hosted config; return their labels.
 
-    if args.pubkey:
-        public_key = load_public_key_pem(Path(args.pubkey).read_bytes())
-    else:
-        from payette.security.config_signing import load_bundled_public_key
+    The edition index is regenerated afterwards whether or not anything was built.
+    """
+    built: list[str] = []
+    for label in residue_labels():
+        if (configs_dir / label / TAX_CONFIG_FILENAME).is_file():
+            print(f"{label}: already published, skipped.")
+            continue
+        residue = load_residue(label)
+        args = argparse.Namespace(
+            label=label,
+            effective_start=residue.effective_start.isoformat(),
+            csv_dir=None,
+            download=True,
+            out_dir=str(configs_dir / label),
+            source_edition=residue.source_edition,
+            allow_incomplete=False,
+        )
+        build_config(args, workdir / label)
+        built.append(label)
+    write_edition_index(configs_dir)
+    return built
 
-        bundled = load_bundled_public_key()
-        if bundled is None:
-            raise BuildError("No public key given and no bundled key is available.")
-        public_key = bundled
 
-    ok = verify_bytes(public_key, config_path.read_bytes(), sig_path.read_bytes())
-    # Sanity-check the config parses too (a valid signature over garbage is still
-    # useless — though the schema gate at build time already prevents that).
-    try:
-        load_tax_config(config_path)
-    except Exception as exc:
-        raise BuildError(f"Signature aside, the config does not parse: {exc}") from exc
-
-    print(f"{config_path}: signature {'VALID' if ok else 'INVALID'}")
-    return 0 if ok else 1
+def cmd_build_missing(args: argparse.Namespace) -> int:
+    """Build the unpublished editions and refresh the index."""
+    with tempfile.TemporaryDirectory(prefix="tax-config-build-") as tmp:
+        built = build_missing(Path(args.configs_dir), Path(tmp))
+    print(f"Built {len(built)} edition(s): {', '.join(built) or 'none'}")
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -339,7 +224,7 @@ def cmd_propose(args: argparse.Namespace) -> int:
         print(f"  {proposal.key} = {proposal.value}   [{proposal.pattern_label}]")
         print(f"      source: {proposal.source_snippet}")
     print("\nThese are UNVERIFIED suggestions. Transcribe confirmed values into")
-    print("engine/tax_config.py by hand; the PDOC/WebRAS gate then validates them.")
+    print("src/payette/assets/residue/<label>.json by hand; the PDOC/WebRAS gate validates them.")
     return 0
 
 
@@ -380,7 +265,7 @@ def cmd_refresh(args: argparse.Namespace) -> int:
         for e in rows:
             print(f"  {e.key}: config={e.current}  proposed={e.proposed}")
     print(
-        "\nReview-only. Update engine/tax_config.py by hand for CHANGED/NOT-FOUND rows,"
+        "\nReview-only. Update src/payette/assets/residue/<label>.json for CHANGED/NOT-FOUND rows,"
         "\nthen re-run `build` and gate with `validate` (PDOC/WebRAS)."
     )
     return 0
@@ -425,17 +310,11 @@ def build_parser() -> argparse.ArgumentParser:
     """Construct the argument parser for the producer CLI."""
     parser = argparse.ArgumentParser(
         prog="tax_config_build",
-        description="Build, sign, and verify Payette annual tax-config artifacts (dev/CI only).",
+        description="Build Payette annual tax-config artifacts (dev/CI only).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_keygen = sub.add_parser("keygen", help="Generate an Ed25519 signing keypair.")
-    p_keygen.add_argument(
-        "--out-dir", default=None, help="Write key files here (else print to stdout)."
-    )
-    p_keygen.set_defaults(func=cmd_keygen)
-
-    p_build = sub.add_parser("build", help="Build (and optionally sign) an edition config.")
+    p_build = sub.add_parser("build", help="Build an edition config.")
     p_build.add_argument("--label", required=True, help="Edition label, e.g. 2026-01.")
     p_build.add_argument(
         "--effective-start", required=True, help="ISO date the edition takes effect."
@@ -448,10 +327,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_build.add_argument("--out-dir", default=None, help="Output dir (default configs/<label>).")
     p_build.add_argument("--source-edition", default=None, help="Human-readable source citation.")
-    p_build.add_argument("--sign", action="store_true", help="Sign the built config (Ed25519).")
-    p_build.add_argument(
-        "--key", default=None, help=f"Private-key PEM file (else ${SIGNING_KEY_ENV})."
-    )
     p_build.add_argument(
         "--allow-incomplete",
         action="store_true",
@@ -459,18 +334,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_build.set_defaults(func=cmd_build)
 
-    p_index = sub.add_parser("index", help="Regenerate (and sign) configs/index.json.")
+    p_index = sub.add_parser("index", help="Regenerate configs/index.json.")
     p_index.add_argument("--configs-dir", default="configs", help="Hosted configs root.")
-    p_index.add_argument("--sign", action="store_true", help="Sign the index (Ed25519).")
-    p_index.add_argument(
-        "--key", default=None, help=f"Private-key PEM file (else ${SIGNING_KEY_ENV})."
-    )
     p_index.set_defaults(func=cmd_index)
 
-    p_verify = sub.add_parser("verify", help="Verify a config's signature.")
-    p_verify.add_argument("--config", required=True, help="Path to tax_config.json.")
-    p_verify.add_argument("--pubkey", default=None, help="Public-key PEM (default: bundled key).")
-    p_verify.set_defaults(func=cmd_verify)
+    p_missing = sub.add_parser(
+        "build-missing",
+        help="Build every edition with bundled residue but no hosted config, then the index.",
+    )
+    p_missing.add_argument("--configs-dir", default="configs", help="Hosted configs root.")
+    p_missing.set_defaults(func=cmd_build_missing)
 
     p_propose = sub.add_parser(
         "propose", help="Parse a T4127/TP-1015 PDF into review-only residue proposals."
@@ -511,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = args.func(args)
         return int(result)
-    except (BuildError, ConfigSignatureError) as exc:
+    except BuildError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
